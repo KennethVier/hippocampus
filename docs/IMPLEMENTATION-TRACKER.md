@@ -2200,7 +2200,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Domain
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Promote/resolve misconception based on repeated evidence.
 - **Build:** Define POSSIBLE→ACTIVE→RESOLVED logic and evidence thresholds/rationale codes.
 - **How it works:** AI may suggest candidate description, app owns status.
@@ -2209,7 +2209,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** No permanent label from one mistake.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 11,18
-- **Evidence / link:** _To be recorded during implementation_
+- **Evidence / link:** All 23 focused policy tests passed. Backend clean verify and git diff check passed in the isolated worktree. Independent implementation review approved. Scoped independent security review passed. Deterministic misconception transitions require explicitly associated evidence. Production grading and persistence remain unchanged.
 - **Notes / blockers:** _None_
 
 ## P8-06 — Create ReviewRecord and evidence links
