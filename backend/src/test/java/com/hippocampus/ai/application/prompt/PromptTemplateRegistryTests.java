@@ -112,6 +112,7 @@ class PromptTemplateRegistryTests {
                 PromptId.RESPONSE_EVALUATION_V6,
                 PromptId.RESPONSE_EVALUATION_V7,
                 PromptId.RESPONSE_EVALUATION_V8,
+                PromptId.RESPONSE_EVALUATION_V9,
                 PromptId.CONCEPT_CONNECTION_V1,
                 PromptId.CONCEPT_CONNECTION_V2,
                 PromptId.CONTEXTUAL_APPLICATION_V1,
@@ -479,6 +480,8 @@ class PromptTemplateRegistryTests {
                 Map.entry(
                 PromptId.RESPONSE_EVALUATION_V8,
                         "5f862c32ad7a3e95cec91fc804bbd3b8bf32e8f13ddd6d490fa0cfaad8a482bc"),
+                Map.entry(PromptId.RESPONSE_EVALUATION_V9,
+                        "4b61bd0a86c1b6630b6e676d48768f4ad7d83bbbac53c2a2c2d669a03ade5a50"),
                 Map.entry(
                 PromptId.CONCEPT_CONNECTION_V1,
                         "67697282f23f21c55221f44ca638e7c85c3c27f2565b2159fdd7c3b6384d246e"),
@@ -506,5 +509,18 @@ class PromptTemplateRegistryTests {
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 must be available", exception);
         }
+    }
+    @org.junit.jupiter.api.Test
+    void v9UsesBinaryEvidenceWithoutChangingHistoricalPrompts() {
+        var registry = new PromptTemplateRegistry();
+        var template = registry.resolveTask(com.hippocampus.ai.domain.AiTaskType.RESPONSE_EVALUATION,
+                PromptId.RESPONSE_EVALUATION_V9.name());
+        org.assertj.core.api.Assertions.assertThat(template.content())
+                .contains("fullySupported", "CORRECT or INCORRECT", "operational failure",
+                        "Learner hesitation alone is not unassessability")
+                .doesNotContain("\"status\":", "CORRECT | PARTIAL");
+        org.assertj.core.api.Assertions.assertThat(registry.resolveRepairRules(
+                com.hippocampus.ai.domain.AiOutputContract.RESPONSE_EVALUATION, PromptId.RESPONSE_EVALUATION_V9.name()))
+                .contains("Never invent learner evidence", "never a grade");
     }
 }

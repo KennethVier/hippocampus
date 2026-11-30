@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.hippocampus.ai.application.AiExecutionOrchestrator;
 import com.hippocampus.ai.application.prompt.PromptTokenBudget;
 import com.hippocampus.ai.application.request.AiRequestPriority;
@@ -132,8 +132,11 @@ class LearningActivityAiTaskAdapterTests {
         assertThat(aiRequest.promptVersion()).isEqualTo("CONCEPT_CONNECTION_V2");
         assertThat(aiRequest.outputContract()).isEqualTo(AiOutputContract.CONCEPT_CONNECTION);
         assertThat(aiRequest.groundingMode()).isEqualTo(GroundingMode.STRICT_SOURCE);
-        assertThat(aiRequest.taskContext()).isEqualTo(new ConceptConnectionInput(
-                "Alveolar ventilation", "Connect ventilation to gas exchange", List.of()));
+        var input = (ConceptConnectionInput) aiRequest.taskContext();
+        assertThat(input.targetConcept()).isEqualTo("Alveolar ventilation");
+        assertThat(input.knownConnections()).isEmpty();
+        assertThat(input.learningObjective()).startsWith("Connect ventilation to gas exchange")
+                .contains("analyze a meaningful relationship or mechanism");
         assertThat(content.artifactType()).isEqualTo("CONCEPT_CONNECTION");
         assertThat(content.taskType()).isEqualTo("CONCEPT_CONNECTION");
         assertThat(content.contentText()).isEqualTo(connection.relationship());
@@ -142,6 +145,58 @@ class LearningActivityAiTaskAdapterTests {
         assertThat(content.classification()).isEqualTo("SOURCE_GROUNDED_GENERATED");
         assertThat(content.validationStatus()).isEqualTo(ActivityAiTaskPort.ValidationStatus.VALIDATED);
         assertThat(content.reusable()).isTrue();
+    }
+
+    @Test
+    void pilotGeneratesMcqsForEveryAssessedActionAndKeepsKeysOutOfProjectedContent() {
+        var policy = mock(AiTaskExecutionPolicy.class);
+        when(policy.optionsFor(AiTaskType.QUESTION_GENERATION)).thenReturn(executionOptions());
+        var pilot = new LearningActivityAiTaskAdapter(orchestrator, policy, new ObjectMapper(), true);
+        var question = new QuestionGenerationResult(
+                ActivityType.MCQ, "Cardiac output", "Assess knowledge", "Which is true?",
+                List.of(new com.hippocampus.ai.domain.QuestionOption("A", "First"),
+                        new com.hippocampus.ai.domain.QuestionOption("B", "Second")),
+                "B", "Private reference", "Private explanation", QuestionDifficulty.FOUNDATIONAL,
+                List.of(), List.of());
+        var validated = new ValidatedAiResult<>(question, new ValidatedAiResult.ExecutionMetadata(
+                "GEMINI", "fixture", "fixture", "QUESTION_GENERATION_V2", "2"));
+        when(orchestrator.execute(any(), any(), any(), anyList(), any()))
+                .thenReturn(CompletableFuture.completedFuture(validated));
+        var decoder = new JacksonGeneratedActivityContentDecoder(new tools.jackson.databind.ObjectMapper());
+        var check = understandingCheckRequest();
+        var retrieval = new ActivityAiTaskPort.Request(check.objective(), check.targetDisplayName(),
+                LearningActionType.RETRIEVE, check.difficulty(), check.groundingMode(), check.evidence(),
+                check.recentQuestionIntents(), check.constraints());
+        for (var request : List.of(retrieval, check, connectionRequest(), applicationRequest())) {
+            var generated = pilot.execute(request);
+            var stage = switch (request.actionType()) {
+                case CONNECT -> com.hippocampus.learning.domain.LearningActivityType.CONNECT;
+                case APPLY -> com.hippocampus.learning.domain.LearningActivityType.APPLY;
+                default -> com.hippocampus.learning.domain.LearningActivityType.RETRIEVE;
+            };
+            var displayed = decoder.decode(stage, generated.artifactType(), generated.taskType(),
+                    generated.promptId(), generated.promptVersion(), generated.contentPayload());
+            assertThat(displayed.toString()).contains("Which is true?", "First", "Second")
+                    .doesNotContain("Private reference", "Private explanation", "correctOption");
+        }
+        ArgumentCaptor<AiTaskRequest<?>> captured = ArgumentCaptor.forClass(AiTaskRequest.class);
+        verify(orchestrator, org.mockito.Mockito.times(4)).execute(captured.capture(), any(), any(), anyList(), any());
+        assertThat(captured.getAllValues()).allSatisfy(request -> {
+            assertThat(request.taskType()).isEqualTo(AiTaskType.QUESTION_GENERATION);
+            var input = (QuestionGenerationInput) request.taskContext();
+            assertThat(input.activityType()).isEqualTo(ActivityType.MCQ);
+            assertThat(input.difficulty()).isEqualTo(QuestionDifficulty.FOUNDATIONAL);
+            assertThat(input.learningObjective()).contains("plausible distractors", "Vary the correct option",
+                    "explain why the best answer");
+        });
+        assertThat(captured.getAllValues().stream()
+                .map(request -> ((QuestionGenerationInput) request.taskContext()).learningObjective()))
+                .satisfiesExactly(
+                        text -> assertThat(text).contains("recall essential knowledge"),
+                        text -> assertThat(text).contains("interpret, explain, or recognize a valid paraphrase"),
+                        text -> assertThat(text).contains("analyze a meaningful relationship or mechanism"),
+                        text -> assertThat(text).contains("short clinical scenario", "evaluate competing explanations",
+                                "assigned application level: DIRECT"));
     }
 
     @Test
@@ -176,9 +231,15 @@ class LearningActivityAiTaskAdapterTests {
         assertThat(aiRequest.taskType()).isEqualTo(AiTaskType.QUESTION_GENERATION);
         assertThat(aiRequest.promptVersion()).isEqualTo("QUESTION_GENERATION_V2");
         assertThat(aiRequest.outputContract()).isEqualTo(AiOutputContract.QUESTION_GENERATION);
-        assertThat(aiRequest.taskContext()).isEqualTo(new QuestionGenerationInput(
-                "Explain cardiac output", "Cardiac output", ActivityType.SHORT_ANSWER,
-                QuestionDifficulty.FOUNDATIONAL, List.of(), null));
+        var input = (QuestionGenerationInput) aiRequest.taskContext();
+        assertThat(input.learningObjective()).startsWith("Explain cardiac output")
+                .contains("interpret, explain, or recognize a valid paraphrase")
+                .doesNotContain("plausible distractors");
+        assertThat(input.targetConcept()).isEqualTo("Cardiac output");
+        assertThat(input.activityType()).isEqualTo(ActivityType.SHORT_ANSWER);
+        assertThat(input.difficulty()).isEqualTo(QuestionDifficulty.FOUNDATIONAL);
+        assertThat(input.recentQuestionIntents()).isEmpty();
+        assertThat(input.repetitionPurpose()).isNull();
         assertThat(aiRequest.learnerContext().learningState())
                 .isEqualTo(LearningActionType.UNDERSTANDING_CHECK.name());
         assertThat(content.artifactType()).isEqualTo("QUESTION");
@@ -235,8 +296,11 @@ class LearningActivityAiTaskAdapterTests {
         assertThat(aiRequest.taskType()).isEqualTo(AiTaskType.CONTEXTUAL_APPLICATION);
         assertThat(aiRequest.promptVersion()).isEqualTo("CONTEXTUAL_APPLICATION_V1");
         assertThat(aiRequest.outputContract()).isEqualTo(AiOutputContract.CONTEXTUAL_APPLICATION);
-        assertThat(aiRequest.taskContext()).isEqualTo(new ContextualApplicationInput(
-                "Radial nerve", "Apply posterior cord anatomy", ApplicationLevel.DIRECT));
+        var input = (ContextualApplicationInput) aiRequest.taskContext();
+        assertThat(input.learningObjective()).startsWith("Apply posterior cord anatomy")
+                .contains("short clinical scenario", "evaluate competing explanations");
+        assertThat(input.targetConcept()).isEqualTo("Radial nerve");
+        assertThat(input.applicationLevel()).isEqualTo(ApplicationLevel.DIRECT);
         assertThat(content.artifactType()).isEqualTo("CONTEXTUAL_APPLICATION");
         assertThat(content.taskType()).isEqualTo("CONTEXTUAL_APPLICATION");
         assertThat(content.contentText()).isEqualTo(application.scenario());

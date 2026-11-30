@@ -31,6 +31,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.ai.google.genai.GoogleGenAiRequestTestSupport;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
@@ -92,12 +93,37 @@ class GeminiProviderAdapterTests {
                 assertThat(options.getThinkingLevel()).isNull();
             }
             assertThat(options.getMaxOutputTokens()).isEqualTo(2048);
+            assertThat(options.getTemperature()).isEqualTo(0.7);
+            assertThat(GoogleGenAiRequestTestSupport.request(captured.getValue(),
+                    GoogleGenAiChatOptions.builder().temperature(0.2).build()).config().temperature()).contains(0.7f);
             assertThat(options.getResponseSchema()).isEqualTo(
                     ProviderStructuredOutputSchema.geminiSchema(contract, PromptId.STRUCTURED_OUTPUT_REPAIR_V1));
             if (contract == AiOutputContract.RESPONSE_EVALUATION) {
                 assertThat(options.getResponseSchema()).isNull();
             }
         }
+    }
+
+    @Test
+    void v9InitialGenerationUsesLowThinkingAndSendsSdkInitializedTemperatureWithBinarySchema() {
+        ChatModel model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(
+                new Generation(new AssistantMessage("{}")))));
+        var request = responseEvaluationRequest(PromptId.RESPONSE_EVALUATION_V9);
+        new GeminiProviderAdapter(model).execute(request);
+        ArgumentCaptor<Prompt> captured = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(captured.capture());
+        var options = (GoogleGenAiChatOptions) captured.getValue().getOptions();
+        assertThat(options.getThinkingLevel())
+                .isEqualTo(org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel.LOW);
+        assertThat(GoogleGenAiChatOptions.builder().build().getTemperature()).isEqualTo(0.7);
+        assertThat(options.getTemperature()).isEqualTo(0.7);
+        assertThat(GoogleGenAiRequestTestSupport.request(captured.getValue(),
+                GoogleGenAiChatOptions.builder().temperature(0.2).build()).config().temperature()).contains(0.7f);
+        assertThat(options.getMaxOutputTokens()).isEqualTo(request.promptContext().reservedOutputTokens());
+        assertThat(options.getResponseSchema()).isEqualTo(ProviderStructuredOutputSchema.geminiSchema(
+                AiOutputContract.RESPONSE_EVALUATION, PromptId.RESPONSE_EVALUATION_V9))
+                .contains("fullySupported");
     }
 
     @Test
@@ -115,6 +141,7 @@ class GeminiProviderAdapterTests {
             GoogleGenAiChatOptions options = (GoogleGenAiChatOptions) captured.getValue().getOptions();
             assertThat(options.getThinkingLevel())
                     .isEqualTo(org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel.LOW);
+            assertThat(options.getTemperature()).isEqualTo(0.7);
             assertThat(options.getMaxOutputTokens()).isEqualTo(request.promptContext().reservedOutputTokens());
             assertThat(options.getResponseSchema()).isEqualTo(
                     ProviderStructuredOutputSchema.geminiSchema(AiOutputContract.RESPONSE_EVALUATION, id));

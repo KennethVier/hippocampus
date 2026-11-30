@@ -36,3 +36,19 @@ documentation patches.
 | [ADR-0009](ADR-0009-explicit-application-level-selection.md) | Explicit Application Level Selection | ACCEPTED | 2026-10-01 |
 | [ADR-0010](ADR-0010-presentation-only-understand-progression.md) | Presentation-Only UNDERSTAND Progression and Evidence | ACCEPTED | 2026-10-02 |
 | [ADR-0011](ADR-0011-layered-p7-09-response-evaluation-qualification.md) | Layered P7-09 Response-Evaluation Qualification | ACCEPTED | 2026-10-08 |
+| [ADR-0012](ADR-0012-binary-student-answer-evaluation.md) | Binary Student-Answer Evaluation | ACCEPTED | 2026-11-03 |
+
+ADR-0012 records the accepted binary product direction and compatibility
+and version-specific release protections, including
+[Document 12](../12-prompt-engineering-strategy.md)'s historical V1 contract and
+active binary feedback guidance. The product owner accepted ADR-0012 and updated
+authority on 2026-11-03 after independent documentation review passed without
+blocking findings. V9 production activation and P7-09 completion remain gated by
+fresh qualification and existing validation/review/security/release requirements.
+ADR-0010 and ADR-0011 remain
+ACCEPTED with dated scoped clarifications; their historical evidence is retained.
+
+
+## Private MVP decision — 2026-11-30
+
+ADR-0014, ADR-0015, and ADR-0016 retain the historical Phase 8 branch decisions. See ADR-0012 for the current private MVP reconciliation authority.

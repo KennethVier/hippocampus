@@ -30,10 +30,15 @@ public final class LearningEngine {
     private final AiRagFailurePolicy aiRagFailurePolicy;
 
     public LearningEngine(LearningPolicyConfiguration configuration) {
+        this(configuration, false);
+    }
+
+    public LearningEngine(LearningPolicyConfiguration configuration, boolean deterministicPilot) {
         Objects.requireNonNull(configuration, "configuration must not be null");
         this.understandRetrievePolicy = new UnderstandRetrievePolicy();
         this.connectionPolicy = new ConnectionPolicy();
-        this.applicationPolicy = new ApplicationPolicy(configuration);
+        this.applicationPolicy = new ApplicationPolicy(configuration,
+                deterministicPilot ? EvidenceStrength.DEVELOPING : EvidenceStrength.STRONG);
         this.scaffoldingPolicy = new ScaffoldingPolicy(configuration);
         this.sourceCapabilityPolicy = new SourceCapabilityPolicy();
         this.timeAwareMissionPolicy = new TimeAwareMissionPolicy(configuration);
@@ -56,6 +61,17 @@ public final class LearningEngine {
         NextLearningAction sourceSafe = sourceCapabilityPolicy.adjust(state, candidate);
         NextLearningAction timeSafe = timeAwareMissionPolicy.adjust(state, sourceSafe);
         return antiRepetitionPolicy.adjust(state, timeSafe);
+    }
+
+    public NextLearningAction decideAfterClosurePresentation(LearningState state, LearningActionType completed) {
+        LearningStage next = switch (completed) {
+            case FEEDBACK -> LearningStage.REFLECTION;
+            case REFLECT -> LearningStage.EVIDENCE_UPDATE;
+            default -> throw new IllegalArgumentException("Expected a mission closure presentation");
+        };
+        return decide(new LearningState(state.missionId(), state.learningObjectiveId(), state.conceptKey(),
+                state.missionState(), next, state.evidence(), state.sourceCapability(), state.timeContext(),
+                state.recentActivityHistory(), state.connectionRelevant(), state.actionConstraints()));
     }
 
     public NextLearningAction handleFailure(

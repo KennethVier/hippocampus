@@ -29,6 +29,33 @@ class StudentAttemptPersistenceIntegrationTests extends PostgresIntegrationTestS
     }
 
     @Test
+    void readsHistoricalPartialUnchangedAndRejectsNewPartialAppend() throws Exception {
+        try (var context = startApplicationWithFlyway()) {
+            Fixture fixture = insertFixture();
+            StudentAttemptRepository repository = context.getBean(StudentAttemptRepository.class);
+            var saved = repository.append(attempt(fixture, fixture.firstActivityId(), 1, "Historical answer", null, null));
+            // Simulate a pre-reset stored row; production code never performs this rewrite.
+            try (var connection = openPostgresConnection();
+                    var statement = connection.prepareStatement("UPDATE student_attempts SET evaluation_status = 'PARTIAL' WHERE id = ?")) {
+                statement.setObject(1, saved.id());
+                statement.executeUpdate();
+            }
+            var legacy = repository.findOwnedByActivity(fixture.firstActivityId(), fixture.ownerId()).getFirst();
+            assertThat(legacy.evaluationStatus()).isEqualTo("PARTIAL");
+            assertThat(com.hippocampus.learning.domain.RecordedAttemptOutcome.fromStored(legacy.evaluationStatus()))
+                    .isEqualTo(com.hippocampus.learning.domain.RecordedAttemptOutcome.LEGACY_PARTIAL);
+            assertThat(legacy.responseText()).isEqualTo("Historical answer");
+            assertThatThrownBy(() -> repository.append(new StudentAttempt(
+                    UUID.randomUUID(), fixture.ownerId(), fixture.firstActivityId(), 2, "New response", null,
+                    BASE_TIME, "PARTIAL", null, null, BASE_TIME)))
+                    .isInstanceOf(InvalidDataAccessApiUsageException.class)
+                    .hasCauseInstanceOf(IllegalArgumentException.class)
+                    .hasRootCauseMessage("New attempts require a binary grade");
+            assertThat(attemptCount()).isEqualTo(1);
+        }
+    }
+
+    @Test
     void migrationCreatesStudentAttemptSchemaAndConstraints() throws Exception {
         try (var context = startApplicationWithFlyway()) {
             assertThat(context.isActive()).isTrue();
@@ -106,7 +133,7 @@ class StudentAttemptPersistenceIntegrationTests extends PostgresIntegrationTestS
                     .isInstanceOf(DataIntegrityViolationException.class);
             assertThatThrownBy(() -> repository.append(new StudentAttempt(
                     first.id(), fixture.ownerId(), fixture.secondActivityId(), 2,
-                    null, null, BASE_TIME, "PENDING", null, null, BASE_TIME)))
+                    null, null, BASE_TIME, "INCORRECT", null, null, BASE_TIME)))
                     .isInstanceOf(DataIntegrityViolationException.class);
             assertThat(repository.append(
                     attempt(fixture, fixture.secondActivityId(), 1, null, null, null)))
@@ -140,7 +167,7 @@ class StudentAttemptPersistenceIntegrationTests extends PostgresIntegrationTestS
                     fixture.firstActivityId(), fixture.foreignOwnerId())).isEmpty();
             assertThatThrownBy(() -> repository.append(new StudentAttempt(
                     UUID.randomUUID(), fixture.foreignOwnerId(), fixture.firstActivityId(), 1,
-                    null, null, BASE_TIME, "PENDING", null, null, BASE_TIME)))
+                    null, null, BASE_TIME, "INCORRECT", null, null, BASE_TIME)))
                     .isInstanceOf(InvalidDataAccessApiUsageException.class)
                     .hasCauseInstanceOf(IllegalArgumentException.class)
                     .hasMessage("learning activity does not exist or is not owned by attempt user");
@@ -184,7 +211,7 @@ class StudentAttemptPersistenceIntegrationTests extends PostgresIntegrationTestS
         Instant timestamp = BASE_TIME.plusSeconds(number);
         return new StudentAttempt(
                 UUID.randomUUID(), fixture.ownerId(), activityId, number,
-                responseText, responsePayload, timestamp, "PENDING", artifactId,
+                responseText, responsePayload, timestamp, "INCORRECT", artifactId,
                 null, timestamp);
     }
 

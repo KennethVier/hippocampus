@@ -89,7 +89,7 @@ class ActivityResponseControllerWebTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.missionId").value(MISSION_ID.toString()))
                 .andExpect(jsonPath("$.activityId").value(ACTIVITY_ID.toString()))
-                .andExpect(jsonPath("$.outcome").value("PARTIAL"))
+                .andExpect(jsonPath("$.outcome").value("INCORRECT"))
                 .andExpect(jsonPath("$.feedback").value("Review preload."))
                 .andExpect(jsonPath("$.missionStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$.stage").value("UNDERSTANDING"))
@@ -265,9 +265,9 @@ class ActivityResponseControllerWebTests {
                 List.of(activity), NOW.minusSeconds(300), NOW);
         StudentAttempt attempt = new StudentAttempt(
                 UUID.randomUUID(), mission.userId(), ACTIVITY_ID, 1, "answer", null,
-                NOW, "PARTIAL", null, null, NOW);
+                NOW, "INCORRECT", null, null, NOW);
         var evaluation = new SubmitActivityResponseUseCase.Evaluation(
-                AttemptOutcome.PARTIAL, List.of("stroke volume"), List.of("preload"),
+                AttemptOutcome.INCORRECT, List.of("stroke volume"), List.of("preload"),
                 List.of("afterload confusion"), "Review preload.",
                 ResponseEvaluationPort.Certainty.SUFFICIENT,
                 ResponseEvaluationPort.RecommendedAction.TARGETED_EXPLANATION, false);

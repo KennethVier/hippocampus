@@ -194,7 +194,7 @@ An Understanding Check provides the explicit response-bearing evidence path requ
 
 Evaluated response-bearing learning activities that are already owned by the learning model as `UNDERSTAND`, `HINT`, or `PREREQUISITE_SUPPORT` may continue contributing to `EvidenceDimension.UNDERSTANDING` according to their existing semantics.
 
-The existing initial outcome-to-strength mapping remains:
+The original outcome-to-strength mapping is retained below as historical policy:
 
 ```text
 CORRECT
@@ -206,6 +206,30 @@ PARTIAL
 INCORRECT
 → INSUFFICIENT
 ```
+
+**Current authority — acceptance reconciled 2026-11-03:** ADR-0012 and the
+updated authority were ACCEPTED on 2026-11-03. The dated proposal-stage text
+below is retained as history; its pending-acceptance wording is superseded by
+the [accepted ADR-0012](ADR-0012-binary-student-answer-evaluation.md) approval
+record. Qualification, production activation, and release gates remain separate.
+
+### Scoped binary-reset clarification — 2026-11-03
+
+The approved product direction and proposed
+[ADR-0012](ADR-0012-binary-student-answer-evaluation.md) replace this mapping
+for newly graded attempts only: `CORRECT -> DEVELOPING` and
+`INCORRECT -> INSUFFICIENT`. The old `PARTIAL -> WEAK` branch remains solely
+for reading historical attempts through a history-only representation such as
+`LEGACY_PARTIAL`, preserving their unsuccessful-attempt behavior. No historical
+answer is re-evaluated or silently changed to `INCORRECT`; unknown history must
+fail explicitly. Unassessable responses receive no grade or educational writes.
+
+ADR-0010 remains ACCEPTED. Only the new-attempt partial branch is replaced by
+the binary reset upon ADR-0012 acceptance and implementation. Presentation-only
+completion remains non-evidence, understanding and recall remain separate,
+and the Learning Engine retains educational authority and existing thresholds.
+ADR-0012 and the updated authority still require approval before application
+implementation; this clarification does not claim deployment or qualification.
 
 ADR-0010 does not redefine existing `HINT` or `PREREQUISITE_SUPPORT` evidence semantics.
 
@@ -267,11 +291,13 @@ without depending on provider/model inference.
 
 If implementation requires a new learning action, activity intent, represented pedagogical identity, or equivalent typed learning-domain value to preserve this distinction, that is permitted by this ADR.
 
-## Failed or partial Understanding Checks
+## Incorrect Understanding Checks and historical partial checks
 
 An attempted Understanding Check does not guarantee advancement.
 
-When an evaluated check is `PARTIAL` or `INCORRECT`, the Learning Engine remains responsible for choosing the next pedagogical action.
+When a newly graded check is `INCORRECT`, or a historical check is read as
+`LEGACY_PARTIAL`, the Learning Engine remains responsible for choosing the next
+pedagogical action. The latter preserves historical behavior and is not a new grade.
 
 Possible actions may include:
 
@@ -488,9 +514,9 @@ Implementation must include coverage for at least:
 1. completing a presentation does not create a `StudentAttempt`;
 2. presentation completion does not create `UNDERSTANDING` evidence;
 3. the next backend-selected operation can be an Understanding Check when understanding evidence remains insufficient;
-4. evaluated Understanding Check outcomes map to the existing understanding evidence strengths;
+4. new binary Understanding Check outcomes map to DEVELOPING/INSUFFICIENT while historical PARTIAL retains WEAK as clarified above;
 5. existing response-bearing `UNDERSTAND`, `HINT`, and `PREREQUISITE_SUPPORT` semantics remain valid;
-6. `PARTIAL` or `INCORRECT` checks do not automatically advance;
+6. new `INCORRECT` checks and historical `LEGACY_PARTIAL` checks do not automatically advance;
 7. ordinary retrieval remains responsible for recall evidence;
 8. stale duplicate presentation completion is rejected without duplicate progression;
 9. two-tab completion cannot create duplicate next activities;

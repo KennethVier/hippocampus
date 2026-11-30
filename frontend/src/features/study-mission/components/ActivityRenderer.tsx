@@ -24,9 +24,9 @@ export function ActivityRenderer({ activity }: ActivityRendererProps) {
     case 'VISUAL':
       return <ActivityShell activity={activity}><NeutralActivityState>Visual learning content is not available for this activity yet.</NeutralActivityState></ActivityShell>
     case 'FEEDBACK':
-      return <ActivityShell activity={activity}><NeutralActivityState>Feedback is not available for this activity yet.</NeutralActivityState></ActivityShell>
+      return <ActivityShell activity={activity}><NeutralActivityState>Consider the explanation from your last response before continuing.</NeutralActivityState></ActivityShell>
     case 'REFLECTION':
-      return <ActivityShell activity={activity}><NeutralActivityState>Reflection content is not available for this activity yet.</NeutralActivityState></ActivityShell>
+      return <ActivityShell activity={activity}><NeutralActivityState>Recall one idea you can now explain and one you want to revisit.</NeutralActivityState></ActivityShell>
   }
 
   return assertNever(activity)

@@ -1,6 +1,13 @@
 package com.hippocampus.ai.evaluation;
 
 import com.hippocampus.ai.application.prompt.PromptId;
+import com.hippocampus.ai.application.prompt.PromptContext;
+import com.hippocampus.ai.application.provider.ProviderExecutionRequest;
+import com.hippocampus.ai.application.routing.ProviderId;
+import com.hippocampus.ai.application.routing.ProviderRoute;
+import com.hippocampus.ai.domain.AiOutputContract;
+import com.hippocampus.ai.domain.AiTaskType;
+import com.hippocampus.ai.infrastructure.provider.gemini.GeminiProviderAdapter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,9 +23,43 @@ import java.util.Set;
 import java.util.TreeMap;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 
 /** Test-only, attributable review evidence. Never consumed by runtime routing. */
 final class GoldenAiQualification {
+    // V7's semantic evaluator calls WristDropRelations; its dataset is self-contained.
+    // Runner/loader/approval code and pom remain in the common manifest below; all
+    // production AI code (including provider options, contracts and repair) is hashed.
+    // Include the external domain contracts used to construct/validate synthetic
+    // evidence and authorize references, rather than hashing unrelated infrastructure.
+    private static final List<String> V7_DEPENDENCIES = List.of(
+            "src/test/java/com/hippocampus/ai/evaluation/P709QualificationCandidate.java",
+            "src/test/java/com/hippocampus/ai/evaluation/P709QualificationEvidence.java",
+            "src/test/java/org/springframework/ai/google/genai/P709GoogleGenAiChatModel.java",
+            "src/test/java/com/hippocampus/ai/evaluation/GoldenAiSemanticEvaluator.java",
+            "src/test/java/com/hippocampus/ai/evaluation/WristDropRelations.java",
+            "src/test/java/com/hippocampus/ai/evaluation/GoldenAiDataset.java",
+            "src/test/resources/ai/golden/v7/response-evaluation-cases.json",
+            "src/test/resources/ai/golden/v2/explanation-cases.json",
+            "src/test/resources/ai/golden/v2/question-generation-cases.json",
+            "src/main/java/com/hippocampus/identity/domain/AuthenticatedUser.java",
+            "src/main/java/com/hippocampus/identity/port/CurrentUser.java",
+            "src/main/java/com/hippocampus/rag/domain/GroundingMode.java",
+            "src/main/java/com/hippocampus/rag/domain/RetrievalQuality.java",
+            "src/main/java/com/hippocampus/rag/domain/RetrievalDiagnostics.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidencePackage.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceChunk.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceVisual.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceSourceReference.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceReferenceKind.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceLimitation.java",
+            "src/main/java/com/hippocampus/rag/domain/EvidenceLimitationCode.java",
+            "src/main/java/com/hippocampus/materials/domain/ChunkSourceTarget.java",
+            "src/main/java/com/hippocampus/materials/domain/SourceReferenceTarget.java",
+            "src/main/java/com/hippocampus/materials/domain/SourceReference.java",
+            "src/main/java/com/hippocampus/materials/port/SourceReferenceRepository.java",
+            "src/main/java/com/hippocampus/materials/port/SourceReferenceSeed.java");
+
     enum Status { PASS, FAIL, PENDING, NOT_RUN }
 
     record Identity(String version, Map<String, String> inputs, String fingerprint) {}
@@ -41,23 +82,38 @@ final class GoldenAiQualification {
     }
 
     static Identity currentIdentity(String provider, String model) throws IOException {
-        return currentIdentity(provider, model, PromptId.RESPONSE_EVALUATION_V6);
+        return currentIdentity(provider, model, PromptId.RESPONSE_EVALUATION_V9);
     }
 
     static Identity currentIdentity(String provider, String model, PromptId responsePrompt) throws IOException {
-        return currentIdentity(provider, model, responsePrompt, GoldenAiDatasetLoader.VERSION);
+        return currentIdentity(provider, model, responsePrompt, responsePrompt == PromptId.RESPONSE_EVALUATION_V9 ? "v7" : GoldenAiDatasetLoader.VERSION);
     }
 
     static Identity currentIdentity(String provider, String model, PromptId responsePrompt,
                                     String datasetVersion) throws IOException {
+        Path backend = Files.isDirectory(Path.of("src/main/java")) ? Path.of(".") : Path.of("backend");
+        return currentIdentity(provider, model, responsePrompt, datasetVersion, backend);
+    }
+
+    // Isolated source roots let regressions change actual manifest files without editing the checkout.
+    static Identity currentIdentity(String provider, String model, PromptId responsePrompt,
+                                    String datasetVersion, Path backend) throws IOException {
         GoldenAiLiveEvaluationRunner.responseEvaluationPrompt(responsePrompt.name());
-        if (!Set.of("v5", "v6").contains(datasetVersion)) {
+        if (!Set.of("v5", "v6", "v7").contains(datasetVersion)) {
             throw new IllegalArgumentException("unsupported qualification rubric version: " + datasetVersion);
         }
-        Path backend = Files.isDirectory(Path.of("src/main/java")) ? Path.of(".") : Path.of("backend");
         Map<String, String> inputs = new TreeMap<>();
         inputs.put("datasetRubric", datasetVersion + " (v2 base + v4 rubric + v5 input contract"
                 + (datasetVersion.equals("v6") ? " + v6 rubric override)" : ")"));
+        if (datasetVersion.equals("v7")) {
+            if (responsePrompt != PromptId.RESPONSE_EVALUATION_V9) {
+                throw new IllegalArgumentException("Binary v7 requires the V9 prompt");
+            }
+            inputs.put("datasetRubric", "v7 (self-contained binary response-evaluation rubric)");
+            for (String dependency : V7_DEPENDENCIES) {
+                inputs.put(dependency, hash(Files.readAllBytes(backend.resolve(dependency))));
+            }
+        }
         inputs.put("provider", provider);
         inputs.put("model", model);
         inputs.put("prompt", responsePrompt.name());
@@ -66,7 +122,38 @@ final class GoldenAiQualification {
         inputs.put("route", "single configured candidate; no fallback; LATENCY_THEN_COST");
         inputs.put("budgets", "context=131072; output=2048");
         inputs.put("generation", "production adapter settings; Gemini LOW; SDK defaults identified by pom");
+        if (datasetVersion.equals("v7")) {
+            // Preserve historical v5/v6 inputs. V7 describes the actual adapter options
+            // for initial generation and repair independently, without asserting defaults.
+            inputs.put("budgets", "context=" + GoldenAiLiveEvaluationRunner.V9_PROMPT_BUDGET.maxContextTokens()
+                    + "; output=" + GoldenAiLiveEvaluationRunner.V9_PROMPT_BUDGET.reservedOutputTokens());
+            inputs.put("generation", "production adapter request options; SDK dependencies identified by pom");
+            inputs.put("generation.defaultsLimitation",
+                    "Omitted options use SDK/provider defaults; their effective values are not established and may vary.");
+            if (provider.equals("GEMINI")) {
+                var initial = GeminiProviderAdapter.requestOptions(settingsRequest(model, AiTaskType.RESPONSE_EVALUATION, responsePrompt));
+                var repair = GeminiProviderAdapter.requestOptions(settingsRequest(model, AiTaskType.STRUCTURED_OUTPUT_REPAIR,
+                        PromptId.STRUCTURED_OUTPUT_REPAIR_V1));
+                if (model.equals(P709QualificationCandidate.MODEL)) {
+                    inputs.put("generation", "P7-09-only 3.6 candidate; deprecated sampling parameters removed immediately before SDK transport");
+                    inputs.put("generation.samplingLimitation", "Provider ignores deprecated sampling parameters; no effective temperature/topP/topK claimed");
+                }
+                inputs.putAll(geminiGenerationInputs(
+                        initial, repair));
+                if (model.equals(P709QualificationCandidate.MODEL)) for (String stage : List.of("initial", "repair")) {
+                    for (String field : List.of("temperature", "topP", "topK")) {
+                        inputs.put("generation." + stage + "." + field, "omitted/provider-default");
+                        inputs.put("generation." + stage + "." + field + "Origin", "removed-before-sdk-transport");
+                    }
+                }
+                inputs.put("qualification.execution", "sequential; request-manager attempts=1; Spring retries=0; SDK attempts=1; same-target repair<=1; timeout=3m");
+                inputs.put("qualification.capture", "P709 checkpoint-v1; exact application-visible generation text and provider metadata; no HTTP envelope; separately attested report SHA-256");
+            }
+        }
         inputs.put("grounding", "loader-resolved synthetic " + datasetVersion + " sources and modes; runner source-reference mapping");
+        if (datasetVersion.equals("v7")) {
+            inputs.put("grounding", "response evaluation: production GENERAL_KNOWLEDGE, no source evidence, INSUFFICIENT_EVIDENCE; other tasks retain synthetic sources");
+        }
         // Repository-owned source/configuration only: never rendered prompts, environment secrets,
         // unrestricted learner payloads, or provider requests. Conservative invalidation is intentional.
         Path ai = backend.resolve("src/main/java/com/hippocampus/ai");
@@ -82,6 +169,7 @@ final class GoldenAiQualification {
                 "src/test/resources/ai/golden/v2/response-evaluation-cases.json",
                 "src/test/resources/ai/golden/v4/response-evaluation-rubric-overrides.json",
                 "src/test/resources/ai/golden/v5/response-evaluation-input-contract.json")) {
+            if (datasetVersion.equals("v7") && file.startsWith("src/test/resources/ai/golden/")) continue;
             inputs.put(file, hash(Files.readAllBytes(backend.resolve(file))));
         }
         if (datasetVersion.equals("v6")) {
@@ -92,6 +180,55 @@ final class GoldenAiQualification {
             throw new IllegalStateException("qualification source identity unavailable");
         }
         return identity(inputs);
+    }
+
+    private static ProviderExecutionRequest settingsRequest(String model, AiTaskType task, PromptId prompt) {
+        return new ProviderExecutionRequest(task, AiOutputContract.RESPONSE_EVALUATION,
+                new PromptContext(PromptId.HIPPOCAMPUS_SYSTEM_V1, prompt,
+                        "Qualification options only", "Qualification options only", 0,
+                        GoldenAiLiveEvaluationRunner.V9_PROMPT_BUDGET.reservedOutputTokens(), List.of()),
+                new ProviderRoute.Target(ProviderId.GEMINI, model));
+    }
+
+    static Map<String, String> geminiGenerationInputs(GoogleGenAiChatOptions initial, GoogleGenAiChatOptions repair) {
+        Map<String, String> inputs = new TreeMap<>();
+        addGeminiOptions(inputs, "generation.initial.", initial);
+        addGeminiOptions(inputs, "generation.repair.", repair);
+        return Map.copyOf(inputs);
+    }
+
+    private static void addGeminiOptions(Map<String, String> inputs, String prefix, GoogleGenAiChatOptions options) {
+        GoogleGenAiChatOptions sdkDefaults = GoogleGenAiChatOptions.builder().build();
+        inputs.put(prefix + "model", explicitOption(options.getModel()));
+        inputs.put(prefix + "maxOutputTokens", explicitOption(options.getMaxOutputTokens()));
+        inputs.put(prefix + "thinkingLevel", explicitOption(options.getThinkingLevel()));
+        inputs.put(prefix + "temperature", explicitOption(options.getTemperature()));
+        inputs.put(prefix + "temperatureSdkDefault", explicitOption(sdkDefaults.getTemperature()));
+        inputs.put(prefix + "temperatureOrigin", optionOrigin(options.getTemperature(), sdkDefaults.getTemperature()));
+        inputs.put(prefix + "topP", explicitOption(options.getTopP()));
+        inputs.put(prefix + "topPOrigin", optionOrigin(options.getTopP(), sdkDefaults.getTopP()));
+        inputs.put(prefix + "topK", explicitOption(options.getTopK()));
+        inputs.put(prefix + "responseMimeType", explicitOption(options.getResponseMimeType()));
+        // Qualification identifies schema values, not Map iteration/JSON property order.
+        // Reuse output canonicalization; never modify the provider's request schema.
+        inputs.put(prefix + "responseSchema", options.getResponseSchema() == null
+                ? "omitted/provider-default" : "explicit:sha256:" + hash(canonical(
+                        new ObjectMapper().readTree(options.getResponseSchema())).getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static String optionOrigin(Object value, Object sdkDefault) {
+        if (value == null) return "omitted/provider-default";
+        // A value match is not proof of a setter's provenance. The hashed adapter
+        // supplies no temperature/top-P override; the SDK constructor initializes them.
+        return java.util.Objects.equals(value, sdkDefault)
+                ? "matches-sdk-initialized-default" : "request-option-override";
+    }
+
+    // "explicit" describes a populated request option, including SDK-initialized
+    // values that the chat model writes into GenerateContentConfig, not an app setter.
+    private static String explicitOption(Object value) {
+        return value == null ? "omitted/provider-default"
+                : "explicit:" + (value instanceof Enum<?> option ? option.name() : value);
     }
 
     static String outputIdentity(Object validatedOutput) {

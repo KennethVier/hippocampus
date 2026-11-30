@@ -64,6 +64,11 @@ public class JdbcStudentAttemptRepository implements StudentAttemptRepository {
     @Override
     public StudentAttempt append(StudentAttempt attempt) {
         Objects.requireNonNull(attempt, "attempt must not be null");
+        if (!java.util.Set.of("CORRECT", "INCORRECT").contains(attempt.evaluationStatus())
+                || (attempt.deterministicResult() != null
+                    && !java.util.Set.of("CORRECT", "INCORRECT").contains(attempt.deterministicResult()))) {
+            throw new IllegalArgumentException("New attempts require a binary grade");
+        }
         Optional<StudentAttempt> appended = jdbc.sql(APPEND)
                 .param("id", attempt.id())
                 .param("userId", attempt.userId())

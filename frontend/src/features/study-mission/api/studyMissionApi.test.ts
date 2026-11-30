@@ -136,7 +136,7 @@ describe('study mission API contract', () => {
     const result = {
       missionId,
       activityId,
-      outcome: 'PARTIAL',
+      outcome: 'INCORRECT',
       correctConcepts: ['Preload'],
       missingConcepts: ['Afterload'],
       misconceptions: [],
@@ -162,6 +162,16 @@ describe('study mission API contract', () => {
       continuationAvailable: true, expectedAnswer: 'private',
     })
     await expect(submitActivityResponse(missionId, activityId, { responseText: 'answer' })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it.each(['PARTIAL', 'UNCERTAIN', 'UNKNOWN'])('rejects nonbinary submission grade %s', async (outcome) => {
+    transport.json.mockResolvedValue({
+      missionId, activityId, outcome, correctConcepts: [], missingConcepts: [], misconceptions: [],
+      feedback: 'Feedback', missionStatus: 'ACTIVE', stage: 'RETRIEVE',
+      updatedAt: '2026-10-02T01:02:00Z', continuationAvailable: true,
+    })
+    await expect(submitActivityResponse(missionId, activityId, { responseText: 'answer' }))
+      .rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
   })
 
   it('continues without sending a client-selected next action', async () => {

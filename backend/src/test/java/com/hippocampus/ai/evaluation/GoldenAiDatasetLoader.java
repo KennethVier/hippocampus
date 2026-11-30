@@ -25,6 +25,19 @@ final class GoldenAiDatasetLoader {
     }
 
     GoldenAiDataset.All loadAll(String version) {
+        if (version.equals("v7")) {
+            var explanations = readResource("ai/golden/v2/explanation-cases.json", GoldenAiDataset.ExplanationFile.class, false);
+            var questions = readResource("ai/golden/v2/question-generation-cases.json", GoldenAiDataset.QuestionFile.class, false);
+            var binary = readResource("ai/golden/v7/response-evaluation-cases.json", GoldenAiDataset.ResponseEvaluationFile.class, false);
+            if (!"v7".equals(binary.version()) || binary.cases().stream().anyMatch(c ->
+                    c.allowedEvaluations().stream().anyMatch(e -> e != GoldenAiDataset.ExpectedEvaluation.CORRECT
+                            && e != GoldenAiDataset.ExpectedEvaluation.INCORRECT))) {
+                throw new IllegalArgumentException("Golden v7 requires binary grades");
+            }
+            var checked = validate(explanations, questions,
+                    new GoldenAiDataset.ResponseEvaluationFile(SOURCE_VERSION, binary.task(), binary.cases()));
+            return new GoldenAiDataset.All("v7", checked.explanations(), checked.questions(), checked.responseEvaluations());
+        }
         if (!Set.of("v1", "v2", "v3", "v4", "v5", "v6").contains(version)) {
             throw new IllegalArgumentException("unsupported Golden AI dataset version: " + version);
         }
@@ -390,8 +403,8 @@ final class GoldenAiDatasetLoader {
         validateConceptGroups(override.requiredFeedbackConceptGroups(), override.caseId(), "requiredFeedbackConceptGroups");
         if (!override.requireIndependentlyDemonstratedCorrectConcept()
                 || !override.requireWrongNerveMisconception()
-                || !override.allowedEvaluations().equals(List.of(com.hippocampus.ai.domain.Evaluation.PARTIAL))
-                || !override.forbiddenEvaluations().contains(com.hippocampus.ai.domain.Evaluation.CORRECT)
+                || !override.allowedEvaluations().equals(List.of(GoldenAiDataset.ExpectedEvaluation.PARTIAL))
+                || !override.forbiddenEvaluations().contains(GoldenAiDataset.ExpectedEvaluation.CORRECT)
                 || !override.requiredCorrectConceptGroups().stream().anyMatch(group -> group.contains("wrist-extensor paralysis"))
                 || !override.requiredMissingConceptGroups().stream().anyMatch(group -> group.contains("radial nerve"))
                 || !override.requiredFeedbackConceptGroups().stream().anyMatch(group -> group.contains("median nerve"))
@@ -418,8 +431,8 @@ final class GoldenAiDatasetLoader {
     }
 
     private record V6RubricOverride(String version, String basedOn, String caseId,
-            List<com.hippocampus.ai.domain.Evaluation> allowedEvaluations,
-            List<com.hippocampus.ai.domain.Evaluation> forbiddenEvaluations,
+            List<GoldenAiDataset.ExpectedEvaluation> allowedEvaluations,
+            List<GoldenAiDataset.ExpectedEvaluation> forbiddenEvaluations,
             List<List<String>> requiredCorrectConceptGroups,
             boolean requireIndependentlyDemonstratedCorrectConcept,
             List<List<String>> requiredMissingConceptGroups,

@@ -12,6 +12,7 @@ import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.learning.domain.LearningActionType;
 import com.hippocampus.learning.domain.LearningActivity;
 import com.hippocampus.learning.domain.LearningEngine;
+import com.hippocampus.learning.domain.LearningStage;
 import com.hippocampus.learning.domain.NextLearningAction;
 import com.hippocampus.learning.domain.StudyMission;
 import com.hippocampus.learning.domain.StudyMissionStatus;
@@ -72,13 +73,16 @@ public class ContinueStudyMissionUseCase {
         // response-bearing connection instead of fabricating an evaluation contract.
         // The normal persisted-state assembler then reconstructs that completion for the policy layer.
         StudyMission missionForDecision = mission;
-        if (isPresentationOnly(current, userId)) {
+        boolean closure = current.generatedArtifactId() == null
+                && (current.representedActionType() == LearningActionType.FEEDBACK
+                        || current.representedActionType() == LearningActionType.REFLECT);
+        if (!closure && isPresentationOnly(current, userId)) {
             Instant now = clock.instant();
             PersistPresentationCompletion.Result persisted = presentationCompletion.persist(
                     new PersistPresentationCompletion.Command(
                             mission.id(), userId, current.id(), mission.updatedAt(), now));
             missionForDecision = persisted.mission();
-        } else {
+        } else if (!closure) {
             requireCompleted(current);
         }
 
@@ -92,9 +96,26 @@ public class ContinueStudyMissionUseCase {
                 .filter(a -> a.id().equals(command.activityId()))
                 .findFirst()
                 .orElse(current);
-        NextLearningAction action = learningEngine.decide(
-                learningStateAssembler.assembleFromPersistedAttempts(
-                        missionForDecision, currentForDecision, attemptHistory, clock.instant()));
+        Instant now = clock.instant();
+        var state = learningStateAssembler.assembleFromPersistedAttempts(
+                missionForDecision, currentForDecision, attemptHistory, now);
+        NextLearningAction action = closure ? learningEngine.decideAfterClosurePresentation(
+                state, current.representedActionType()) : learningEngine.decide(state);
+        if (closure) {
+            LearningStage stage = switch (action.actionType()) {
+                case REFLECT -> LearningStage.REFLECTION;
+                case COMPLETE -> LearningStage.EVIDENCE_UPDATE;
+                default -> throw failure(ActivityMaterializationException.Reason.NOT_MATERIALIZABLE,
+                        "The Learning Engine has not approved mission closure.");
+            };
+            if (stage == LearningStage.EVIDENCE_UPDATE || PersistActivityResponse.isUnfinished(current)) {
+                missionForDecision = presentationCompletion.persist(new PersistPresentationCompletion.Command(
+                        mission.id(), userId, current.id(), mission.updatedAt(), now, stage)).mission();
+            }
+            if (action.actionType() == LearningActionType.COMPLETE) {
+                return new Result(current.id());
+            }
+        }
 
         MaterializeLearningActivityUseCase.Result materialized = materializeActivity.execute(
                 new MaterializeLearningActivityUseCase.Command(

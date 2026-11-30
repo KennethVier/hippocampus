@@ -47,7 +47,7 @@ public record LearningActivity(
     public RecentLearningActivity toRecentLearningActivity(
             String conceptKey,
             UUID sessionId,
-            AttemptOutcome attemptOutcome,
+            RecordedAttemptOutcome attemptOutcome,
             LearningActivityIntent repetitionIntent,
             boolean validatedContent) {
         return new RecentLearningActivity(

@@ -52,7 +52,6 @@ class LearningStateTests {
                 LearningDifficulty.APPLIED);
         assertThat(EnumSet.allOf(AttemptOutcome.class)).containsExactly(
                 AttemptOutcome.CORRECT,
-                AttemptOutcome.PARTIAL,
                 AttemptOutcome.INCORRECT);
         assertThat(EnumSet.allOf(LearningActivityIntent.class)).containsExactly(
                 LearningActivityIntent.STANDARD,

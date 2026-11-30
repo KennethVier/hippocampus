@@ -141,6 +141,15 @@ final class GoldenAiSemanticEvaluator {
     Result evaluate(
             GoldenAiDataset.ResponseEvaluationCase golden,
             ResponseEvaluationResult actual) {
+        return evaluate(golden, new GoldenAiDataset.RecordedEvaluation(
+                GoldenAiDataset.ExpectedEvaluation.valueOf(actual.evaluation().name()), actual.correctConcepts(),
+                actual.missingConcepts(), actual.misconceptions(), actual.feedback(), actual.certainty(),
+                actual.recommendedAction(), actual.sourceReferences(), actual.limitations()));
+    }
+
+    Result evaluate(
+            GoldenAiDataset.ResponseEvaluationCase golden,
+            GoldenAiDataset.RecordedEvaluation actual) {
         List<String> failures = new ArrayList<>();
         if (!golden.allowedEvaluations().contains(actual.evaluation())) {
             failures.add("evaluation-not-allowed");
@@ -153,7 +162,7 @@ final class GoldenAiSemanticEvaluator {
                 golden.requiredCorrectConceptGroups(), join(actual.correctConcepts()),
                 SemanticMatchMode.ASSERTION);
         if (golden.caseId().equals("P7-09-INCORRECT-001")
-                && golden.allowedEvaluations().equals(List.of(com.hippocampus.ai.domain.Evaluation.PARTIAL))) {
+                && !golden.requiredCorrectConceptGroups().isEmpty()) {
             List<String> paralysis = golden.requiredCorrectConceptGroups().getFirst();
             if (!matchesSemanticGroup(golden.studentResponse(), paralysis, SemanticMatchMode.ASSERTION)
                     || actual.correctConcepts().stream().noneMatch(concept ->
@@ -287,7 +296,7 @@ final class GoldenAiSemanticEvaluator {
         return false;
     }
 
-    private static List<String> pedagogicalClaims(ResponseEvaluationResult actual) {
+    private static List<String> pedagogicalClaims(GoldenAiDataset.RecordedEvaluation actual) {
         List<String> claims = new ArrayList<>(actual.correctConcepts());
         claims.addAll(actual.missingConcepts());
         claims.add(actual.feedback());

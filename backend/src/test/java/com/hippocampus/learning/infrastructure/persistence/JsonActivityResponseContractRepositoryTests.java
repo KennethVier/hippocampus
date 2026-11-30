@@ -9,7 +9,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.hippocampus.learning.port.GeneratedArtifactRepository;
 
 class JsonActivityResponseContractRepositoryTests {

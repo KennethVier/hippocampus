@@ -305,6 +305,11 @@ Repeated difficulty should trigger a change in instructional strategy rather tha
 
 The MVP does not require every possible assessment format.
 
+For the initial private MVP, assessed activities use existing deterministic
+grading. Automated AI free-text grading is deferred under [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--initial-private-mvp-deferral).
+Apply this scope to the activity types above and to the MVP exit criteria.
+
+
 Anti-duplication behavior should reduce accidental repetition while preserving intentional retrieval.
 
 ---
@@ -1275,6 +1280,11 @@ Hippocampus must not be labeled **MVP v1** until the following product-level con
 19. AI educational evaluation reaches an agreed acceptance threshold.
 20. A small medical-student pilot indicates that the complete learning flow is understandable and useful.
 
+For the initial private MVP, demonstrate the full learning loop with supported
+deterministically graded activities and evidence derived from actual attempts.
+AI educational evaluation thresholds apply to the AI capabilities shipped in
+the pilot. Apply the P7-09 qualification gate before any future grading rollout.
+
 Meeting technical functionality alone is insufficient if the educational experience does not meet these criteria.
 
 ---
@@ -1474,3 +1484,8 @@ The AI architecture must implement the educational product defined in documents 
 **Reviewed By:** Project Hippocampus Team
 
 **Approved By:** Project Hippocampus Team
+
+
+## Private MVP decision — 2026-11-30
+
+The private MVP implements Retrieve, Understanding Check, Connect, and Apply with deterministically graded MCQs.

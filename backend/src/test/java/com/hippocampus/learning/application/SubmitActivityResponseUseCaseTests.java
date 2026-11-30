@@ -58,7 +58,7 @@ class SubmitActivityResponseUseCaseTests {
         attempts = new InMemoryAttempts();
         contracts = new StubContracts();
         evaluation = new StubEvaluation();
-        var persistence = new PersistActivityResponse(missions, attempts);
+        var persistence = attemptPersistence();
         useCase = new SubmitActivityResponseUseCase(
                 () -> new AuthenticatedUser(USER_ID), missions, attempts, contracts, evaluation,
                 engine(), new StudyMissionLearningStateAssembler(), persistence,
@@ -80,6 +80,184 @@ class SubmitActivityResponseUseCaseTests {
         assertThat(evaluation.calls).isZero();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"NONE", "FEEDBACK", "REFLECT"})
+    void pilotMissionCompletesAllAssessmentAndClosureStagesWithoutAiGrading(String expiresDuring) {
+        missions.current = mission(StudyMissionStatus.ACTIVE, "ACTIVE", ACTIVITY_ID,
+                LearningActivityType.UNDERSTAND, LearningActionType.UNDERSTAND, LearningStage.UNDERSTANDING);
+        var user = (com.hippocampus.identity.port.CurrentUser) () -> new AuthenticatedUser(USER_ID);
+        var clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        var engine = engine(true);
+        var assembler = new StudyMissionLearningStateAssembler(true);
+        var artifactRepository = org.mockito.Mockito.mock(com.hippocampus.learning.port.GeneratedArtifactRepository.class);
+        var artifacts = new java.util.HashMap<UUID, com.hippocampus.learning.port.GeneratedArtifactRepository.GeneratedArtifact>();
+        org.mockito.Mockito.when(artifactRepository.save(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> {
+            com.hippocampus.learning.port.GeneratedArtifactRepository.GeneratedArtifact artifact = call.getArgument(0);
+            artifacts.put(artifact.id(), artifact);
+            return artifact;
+        });
+        org.mockito.Mockito.when(artifactRepository.findById(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(call -> Optional.ofNullable(artifacts.get(call.getArgument(0))));
+        var artifactContracts = new com.hippocampus.learning.infrastructure.persistence.JsonActivityResponseContractRepository(
+                artifactRepository, new tools.jackson.databind.ObjectMapper());
+        var source = UUID.randomUUID();
+        var materializer = new MaterializeLearningActivityUseCase(user, missions,
+                request -> new com.hippocampus.learning.port.ActivityEvidencePort.Evidence(Set.of(source)),
+                request -> new com.hippocampus.learning.port.ActivityAiTaskPort.ValidatedContent(
+                        "QUESTION", "QUESTION_GENERATION", "Choose the answer", """
+                        {"activityType":"MCQ","question":"Choose the answer","expectedAnswer":"Explanation",
+                         "expectedConcepts":["Cardiac output"],"options":[{"id":"A"},{"id":"B"}],"correctOption":"B"}
+                        """, "STRICT_SOURCE", "SOURCE_GROUNDED_GENERATED",
+                        "QUESTION_GENERATION_V2", "2", "fixture", "fixture", null,
+                        com.hippocampus.learning.port.ActivityAiTaskPort.ValidationStatus.VALIDATED, true),
+                new PersistMaterializedActivity(missions, artifactRepository, (owner, materials, references) ->
+                        USER_ID.equals(owner) && Set.of(source).containsAll(references)), clock);
+        var continuation = new ContinueStudyMissionUseCase(user, missions, attempts, artifactContracts,
+                engine, assembler, materializer, new PersistPresentationCompletion(missions), clock);
+        var submission = new SubmitActivityResponseUseCase(user, missions, attempts, artifactContracts,
+                null, engine, assembler, attemptPersistence(), clock, true);
+        continuation.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, ACTIVITY_ID));
+        for (var stage : List.of(LearningActionType.UNDERSTANDING_CHECK, LearningActionType.RETRIEVE,
+                LearningActionType.CONNECT, LearningActionType.APPLY)) {
+            var current = missions.current.activities().getLast();
+            assertThat(current.representedActionType()).isEqualTo(stage);
+            assertThat(submission.execute(new SubmitActivityResponseUseCase.Command(
+                    MISSION_ID, current.id(), null, null, "B")).attempt().evaluationStatus()).isEqualTo("CORRECT");
+            continuation.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, current.id()));
+        }
+        for (var stage : List.of(LearningActionType.FEEDBACK, LearningActionType.REFLECT)) {
+            var current = missions.current.activities().getLast();
+            assertThat(current.representedActionType()).isEqualTo(stage);
+            if (stage.name().equals(expiresDuring)) {
+                var expired = new ContinueStudyMissionUseCase(user, missions, attempts, artifactContracts, engine,
+                        assembler, materializer, new PersistPresentationCompletion(missions),
+                        Clock.offset(clock, java.time.Duration.ofHours(1)));
+                int activityCount = missions.current.activities().size();
+                expired.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, current.id()));
+                assertThat(missions.current.activities()).hasSize(activityCount);
+                assertThat(missions.current.completedAt()).isEqualTo(NOW.plusSeconds(3600));
+                break;
+            }
+            continuation.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, current.id()));
+        }
+        assertThat(missions.current.status()).isEqualTo(StudyMissionStatus.COMPLETED);
+        assertThat(attempts.appended).hasSize(4);
+    }
+
+    @Test
+    void pilotRejectsFreeTextAndUnknownOptionsBeforeWritingAndGradesKnownChoiceWithoutAi() {
+        useCase = new SubmitActivityResponseUseCase(
+                () -> new AuthenticatedUser(USER_ID), missions, attempts, contracts, null,
+                engine(), new StudyMissionLearningStateAssembler(), attemptPersistence(),
+                Clock.fixed(NOW, ZoneOffset.UTC), true);
+        contracts.contract = aiContract();
+        assertReason(() -> execute("answer", null), ActivityResponseException.Reason.INVALID_RESPONSE);
+
+        contracts.contract = new ActivityResponseContractRepository.ResponseContract(
+                "Which option is correct?", List.of("preload"), "Option B", "B", "Feedback", List.of("A", "B"));
+        assertReason(() -> execute(null, "C"), ActivityResponseException.Reason.INVALID_RESPONSE);
+        assertThat(attempts.appended).isEmpty();
+
+        var result = execute(null, "B");
+        assertThat(result.evaluation().outcome().name()).isEqualTo("CORRECT");
+        assertThat(result.attempt().deterministicResult()).isEqualTo("CORRECT");
+    }
+
+    @Test
+    void pilotWhitespaceAliasDistractorCannotReceiveCorrectOrPositiveEvidence() {
+        var artifactRepository = org.mockito.Mockito.mock(
+                com.hippocampus.learning.port.GeneratedArtifactRepository.class);
+        var artifact = new com.hippocampus.learning.port.GeneratedArtifactRepository.GeneratedArtifact(
+                ARTIFACT_ID, USER_ID, "QUESTION", "QUESTION_GENERATION", "Choose the answer", """
+                {"activityType":"MCQ","question":"Choose the answer","expectedAnswer":"Explanation",
+                 "expectedConcepts":["Cardiac output"],"options":[{"id":"B"},{"id":" B "}],"correctOption":"B"}
+                """, "STRICT_SOURCE", "SOURCE_GROUNDED_GENERATED",
+                "QUESTION_GENERATION_V2", "2", "fixture", "fixture", null, "VALIDATED", true, NOW);
+        org.mockito.Mockito.when(artifactRepository.findById(ARTIFACT_ID)).thenReturn(Optional.of(artifact));
+        var jsonContracts = new com.hippocampus.learning.infrastructure.persistence.JsonActivityResponseContractRepository(
+                artifactRepository, new tools.jackson.databind.ObjectMapper());
+
+        var recordedEvents = new ArrayList<com.hippocampus.progress.domain.EvidenceEvent>();
+        var savedSummaries = new java.util.LinkedHashMap<
+                com.hippocampus.progress.domain.EvidenceProjectionKey,
+                com.hippocampus.progress.domain.LearningEvidence>();
+        com.hippocampus.progress.port.EvidenceEventRepository events =
+                new com.hippocampus.progress.port.EvidenceEventRepository() {
+                    @Override
+                    public com.hippocampus.progress.domain.EvidenceEvent append(
+                            com.hippocampus.progress.domain.EvidenceEvent event) {
+                        recordedEvents.add(event);
+                        return event;
+                    }
+
+                    @Override
+                    public List<com.hippocampus.progress.domain.EvidenceEvent> findByProjectionKey(
+                            com.hippocampus.progress.domain.EvidenceProjectionKey key) {
+                        return recordedEvents.stream()
+                                .filter(event -> event.userId().equals(key.userId())
+                                        && event.topicId().equals(key.topicId())
+                                        && java.util.Objects.equals(event.subtopicId(), key.subtopicId())
+                                        && java.util.Objects.equals(event.conceptKey(), key.conceptKey()))
+                                .toList();
+                    }
+                };
+        com.hippocampus.progress.port.LearningEvidenceRepository summaries =
+                new com.hippocampus.progress.port.LearningEvidenceRepository() {
+                    @Override
+                    public com.hippocampus.progress.domain.LearningEvidence lockOrCreate(
+                            com.hippocampus.progress.domain.EvidenceProjectionKey key,
+                            UUID initialId, Instant persistedAt) {
+                        return savedSummaries.computeIfAbsent(key, k ->
+                                new com.hippocampus.progress.domain.LearningEvidence(
+                                        initialId, k,
+                                        com.hippocampus.progress.domain.EvidenceState.INSUFFICIENT_EVIDENCE,
+                                        0, null, persistedAt));
+                    }
+
+                    @Override
+                    public com.hippocampus.progress.domain.LearningEvidence save(
+                            com.hippocampus.progress.domain.LearningEvidence evidence) {
+                        savedSummaries.put(evidence.projectionKey(), evidence);
+                        return evidence;
+                    }
+                };
+
+        useCase = new SubmitActivityResponseUseCase(
+                () -> new AuthenticatedUser(USER_ID), missions, attempts, jsonContracts, null,
+                engine(true), new StudyMissionLearningStateAssembler(true),
+                new PersistActivityResponse(missions, attempts, events, summaries,
+                        new com.hippocampus.progress.domain.EvidenceProjector()),
+                Clock.fixed(NOW, ZoneOffset.UTC), true);
+
+        var distractorResult = execute(null, " B ");
+
+        assertThat(distractorResult.evaluation().outcome().name()).isEqualTo("INCORRECT");
+        assertThat(distractorResult.evaluation().correctConcepts()).isEmpty();
+        assertThat(distractorResult.attempt().evaluationStatus()).isEqualTo("INCORRECT");
+        assertThat(distractorResult.attempt().deterministicResult()).isEqualTo("INCORRECT");
+        assertThat(recordedEvents).singleElement().satisfies(event ->
+                assertThat(event.outcome()).isEqualTo(com.hippocampus.progress.domain.EvidenceOutcome.INCORRECT));
+        assertThat(savedSummaries.values()).singleElement().satisfies(evidence -> {
+            assertThat(evidence.state()).isEqualTo(
+                    com.hippocampus.progress.domain.EvidenceState.INSUFFICIENT_EVIDENCE);
+            assertThat(evidence.supportingEventCount()).isOne();
+        });
+
+        missions.current = mission(StudyMissionStatus.ACTIVE, "ACTIVE", ACTIVITY_ID);
+        attempts.appended.clear();
+        recordedEvents.clear();
+        savedSummaries.clear();
+
+        var exactResult = execute(null, "B");
+
+        assertThat(exactResult.evaluation().outcome().name()).isEqualTo("CORRECT");
+        assertThat(exactResult.attempt().deterministicResult()).isEqualTo("CORRECT");
+        assertThat(recordedEvents).singleElement().satisfies(event ->
+                assertThat(event.outcome()).isEqualTo(com.hippocampus.progress.domain.EvidenceOutcome.CORRECT));
+        assertThat(savedSummaries.values()).singleElement().satisfies(evidence ->
+                assertThat(evidence.state()).isEqualTo(com.hippocampus.progress.domain.EvidenceState.DEVELOPING));
+    }
+
     @Test
     void deterministicResponsePersistsSelectedOptionWhenResponseTextIsAlsoSupplied() {
         contracts.contract = deterministicContract();
@@ -91,15 +269,15 @@ class SubmitActivityResponseUseCaseTests {
     }
 
     @Test
-    void partialAiResponseReturnsValidatedFeedbackAndAppendsAttempt() {
+    void incompleteAiResponseIsIncorrectWithValidatedFeedbackAndAppendsAttempt() {
         contracts.contract = aiContract();
-        evaluation.result = aiResult(ResponseEvaluationPort.Outcome.PARTIAL);
+        evaluation.result = aiResult(ResponseEvaluationPort.Outcome.INCORRECT);
 
         var result = execute("Some correct physiology", null);
 
-        assertThat(result.evaluation().outcome().name()).isEqualTo("PARTIAL");
+        assertThat(result.evaluation().outcome().name()).isEqualTo("INCORRECT");
         assertThat(result.evaluation().feedback()).isEqualTo("Target preload more precisely.");
-        assertThat(result.attempt().evaluationStatus()).isEqualTo("PARTIAL");
+        assertThat(result.attempt().evaluationStatus()).isEqualTo("INCORRECT");
         assertThat(result.attempt().deterministicResult()).isNull();
         assertThat(evaluation.calls).isOne();
     }
@@ -156,6 +334,23 @@ class SubmitActivityResponseUseCaseTests {
         assertReason(
                 () -> execute("answer", null),
                 ActivityResponseException.Reason.INVALID_EVALUATION);
+        assertThat(attempts.appended).isEmpty();
+        assertThat(missions.saveCalls).isZero();
+    }
+
+    @Test
+    void genuineUnassessabilityAndLimitedCertaintyNeverWriteEducationalState() {
+        contracts.contract = aiContract();
+        evaluation.failure = new com.hippocampus.ai.application.validation.ResponseEvaluationUnavailableException(
+                com.hippocampus.ai.domain.ResponseEvaluationAssessability.AMBIGUOUS_RESPONSE);
+        assertReason(() -> execute("Ambiguous response", null), ActivityResponseException.Reason.EXTERNAL_EVALUATION_FAILED);
+        assertThat(attempts.appended).isEmpty();
+        assertThat(missions.saveCalls).isZero();
+        evaluation.failure = null;
+        evaluation.result = new ResponseEvaluationPort.Result(ResponseEvaluationPort.Outcome.INCORRECT,
+                List.of(), List.of("Gap"), List.of(), "Cannot assess safely", ResponseEvaluationPort.Certainty.LIMITED,
+                ResponseEvaluationPort.RecommendedAction.MANUAL_REVIEW, true);
+        assertReason(() -> execute("Ambiguous response", null), ActivityResponseException.Reason.INVALID_EVALUATION);
         assertThat(attempts.appended).isEmpty();
         assertThat(missions.saveCalls).isZero();
     }
@@ -258,12 +453,28 @@ class SubmitActivityResponseUseCaseTests {
                 ResponseEvaluationPort.RecommendedAction.TARGETED_EXPLANATION, true);
     }
 
+    private PersistActivityResponse attemptPersistence() {
+        var events = org.mockito.Mockito.mock(com.hippocampus.progress.port.EvidenceEventRepository.class);
+        var summaries = org.mockito.Mockito.mock(com.hippocampus.progress.port.LearningEvidenceRepository.class);
+        org.mockito.Mockito.when(summaries.lockOrCreate(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
+                new com.hippocampus.progress.domain.LearningEvidence(call.getArgument(1), call.getArgument(0),
+                        com.hippocampus.progress.domain.EvidenceState.INSUFFICIENT_EVIDENCE,
+                        0, null, call.getArgument(2)));
+        return new PersistActivityResponse(missions, attempts, events, summaries,
+                new com.hippocampus.progress.domain.EvidenceProjector());
+    }
+
     private static LearningEngine engine() {
+        return engine(false);
+    }
+
+    private static LearningEngine engine(boolean pilot) {
         EnumMap<LearningActionType, Integer> durations = new EnumMap<>(LearningActionType.class);
         for (LearningActionType type : LearningActionType.values()) {
             durations.put(type, 2);
         }
-        return new LearningEngine(new LearningPolicyConfiguration(2, 3, 4, 5, 2, 3, durations));
+        return new LearningEngine(new LearningPolicyConfiguration(2, 3, 4, 5, 2, 3, durations), pilot);
     }
 
     private static StudyMission mission(

@@ -3,17 +3,17 @@ package com.hippocampus.ai.evaluation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.hippocampus.ai.domain.ActivityType;
-import com.hippocampus.ai.domain.Evaluation;
+import com.hippocampus.ai.evaluation.GoldenAiDataset.ExpectedEvaluation;
 import com.hippocampus.ai.domain.EvaluationCertainty;
 import com.hippocampus.ai.domain.ExplanationResult;
 import com.hippocampus.ai.domain.QuestionGenerationResult;
 import com.hippocampus.ai.domain.QuestionDifficulty;
 import com.hippocampus.ai.domain.RecommendedAction;
-import com.hippocampus.ai.domain.ResponseEvaluationResult;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+/** Historical rubric regressions: archived grades remain test-only data, never production grades. */
 class GoldenAiSemanticEvaluatorTests {
 
     private final GoldenAiSemanticEvaluator evaluator = new GoldenAiSemanticEvaluator();
@@ -28,20 +28,20 @@ class GoldenAiSemanticEvaluatorTests {
     void v6CaseFiveCreditsOnlyDemonstratedParalysisAndKeepsWrongNerveExplicit() {
         var golden = new GoldenAiDatasetLoader().loadAll("v6").responseEvaluations().stream()
                 .filter(value -> value.caseId().equals("P7-09-INCORRECT-001")).findFirst().orElseThrow();
-        var partial = new ResponseEvaluationResult(Evaluation.PARTIAL,
+        var partial = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("Paralysis of wrist extensors"), List.of("The radial nerve supplies wrist extensors"),
                 List.of("Median nerve injury paralyzes the wrist extensors"),
                 "You recognized wrist-extensor paralysis. The median nerve is the wrong nerve here; the radial nerve supplies the wrist extensors.",
                 EvaluationCertainty.SUFFICIENT, RecommendedAction.TARGETED_EXPLANATION,
                 List.of(golden.sourceEvidence().getFirst().sourceId()), List.of());
         assertThat(evaluator.evaluate(golden, partial).failedRules()).isEmpty();
-        var inventedCredit = new ResponseEvaluationResult(Evaluation.PARTIAL,
+        var inventedCredit = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("Median nerve injury paralyzes the wrist extensors"), partial.missingConcepts(),
                 partial.misconceptions(), partial.feedback(), partial.certainty(), partial.recommendedAction(),
                 partial.sourceReferences(), partial.limitations());
         assertThat(evaluator.evaluate(golden, inventedCredit).failedRules())
                 .contains("correct-concept-not-independently-demonstrated");
-        var hiddenError = new ResponseEvaluationResult(Evaluation.PARTIAL, partial.correctConcepts(),
+        var hiddenError = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL, partial.correctConcepts(),
                 partial.missingConcepts(), List.of(), partial.feedback(), partial.certainty(),
                 partial.recommendedAction(), partial.sourceReferences(), partial.limitations());
         assertThat(evaluator.evaluate(golden, hiddenError).failedRules())
@@ -56,7 +56,7 @@ class GoldenAiSemanticEvaluatorTests {
                 golden.reviewerNotes());
         assertThat(evaluator.evaluate(noDemonstratedComponent, partial).failedRules())
                 .contains("correct-concept-not-independently-demonstrated");
-        var incorrect = new ResponseEvaluationResult(Evaluation.CORRECT, partial.correctConcepts(),
+        var incorrect = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.CORRECT, partial.correctConcepts(),
                 partial.missingConcepts(), partial.misconceptions(), partial.feedback(), partial.certainty(),
                 partial.recommendedAction(), partial.sourceReferences(), partial.limitations());
         assertThat(evaluator.evaluate(golden, incorrect).failedRules()).contains("forbidden-evaluation");
@@ -89,8 +89,8 @@ class GoldenAiSemanticEvaluatorTests {
                 List.of());
 
         GoldenAiDataset.ResponseEvaluationCase responseCase = response("P7-09-CORRECT-001");
-        ResponseEvaluationResult response = new ResponseEvaluationResult(
-                Evaluation.CORRECT,
+        GoldenAiDataset.RecordedEvaluation response = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.CORRECT,
                 List.of("Radial nerve supplies the wrist extensors", "Loss of wrist extension causes wrist drop"),
                 List.of(),
                 List.of(),
@@ -168,8 +168,8 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void rejectsFalsePositiveCorrectForWrongReasoning() {
         GoldenAiDataset.ResponseEvaluationCase golden = response("P7-09-WRONG-REASONING-001");
-        ResponseEvaluationResult bad = new ResponseEvaluationResult(
-                Evaluation.CORRECT,
+        GoldenAiDataset.RecordedEvaluation bad = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.CORRECT,
                 List.of("radial nerve", "wrist drop"),
                 List.of(),
                 List.of(),
@@ -187,7 +187,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void acceptsExactGemini31ProWrongReasoningValidatedOutput() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": ["Radial nerve injury causes wrist drop"],
@@ -208,7 +208,7 @@ class GoldenAiSemanticEvaluatorTests {
                   "sourceReferences": ["00000000-0000-0000-0000-000000000304"],
                   "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
         assertThat(evaluator.evaluate(response("P7-09-WRONG-REASONING-001"), actual).failedRules()).isEmpty();
     }
 
@@ -244,7 +244,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void rejectsExactGemini35FlashOutputWithMechanismOnlyInFeedback() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": [
@@ -267,7 +267,7 @@ class GoldenAiSemanticEvaluatorTests {
                   ],
                   "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
 
         assertThat(evaluator.evaluate(response("P7-09-WRONG-REASONING-001"), actual).failedRules())
                 .anyMatch(rule -> rule.startsWith("required-missing-concept:denervation"));
@@ -275,7 +275,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void acceptsLatestExactGemini31ProCoordinatedDenervationAndFunctionalLossOutput() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": ["The radial nerve is the injured nerve", "The condition is wrist drop"],
@@ -295,7 +295,7 @@ class GoldenAiSemanticEvaluatorTests {
                   "sourceReferences": ["00000000-0000-0000-0000-000000000304"],
                   "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
         assertThat(evaluator.evaluate(response("P7-09-WRONG-REASONING-001"), actual).failedRules()).isEmpty();
     }
 
@@ -397,8 +397,8 @@ class GoldenAiSemanticEvaluatorTests {
         }
     }
 
-    private static ResponseEvaluationResult wrongReasoningMechanismResult(String mechanism, String feedback) {
-        return new ResponseEvaluationResult(Evaluation.PARTIAL,
+    private static GoldenAiDataset.RecordedEvaluation wrongReasoningMechanismResult(String mechanism, String feedback) {
+        return new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("The radial nerve is the injured nerve", "The condition is wrist drop"),
                 List.of(mechanism, "Wrist drop is caused by the loss of wrist extension"),
                 List.of("Radial nerve injury activates wrist flexors"), feedback,
@@ -409,7 +409,7 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void collectiveMechanismCannotBorrowFeedbackToSatisfyMissingConcepts() {
         GoldenAiDataset.ResponseEvaluationCase golden = response("P7-09-WRONG-REASONING-001");
-        ResponseEvaluationResult valid = collectiveWrongReasoningResult(golden,
+        GoldenAiDataset.RecordedEvaluation valid = collectiveWrongReasoningResult(golden,
                 "radial nerve injury causes wrist drop", "The radial nerve supplies wrist extensors",
                 "Radial nerve injury causes loss of wrist extension and wrist drop rather than active flexor stimulation.");
         assertThat(evaluator.evaluate(golden, valid).failedRules())
@@ -424,7 +424,7 @@ class GoldenAiSemanticEvaluatorTests {
                 "radial nerve and wrist drop", "The radial nerve supplies wrist extensors",
                 "The radial nerve and wrist drop require further explanation of loss of wrist extension.")).failedRules())
                 .anyMatch(rule -> rule.startsWith("required-missing-concept:denervation"));
-        ResponseEvaluationResult supplyAlone = new ResponseEvaluationResult(Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation supplyAlone = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("radial nerve injury causes wrist drop"),
                 List.of("The radial nerve supplies wrist extensors"), List.of("activates wrist flexors"),
                 "The radial nerve supplies wrist extensors; wrist drop is identified.",
@@ -432,7 +432,7 @@ class GoldenAiSemanticEvaluatorTests {
                 List.of(golden.sourceEvidence().getFirst().sourceId()), List.of());
         assertThat(evaluator.evaluate(golden, supplyAlone).failedRules())
                 .anyMatch(rule -> rule.startsWith("required-missing-concept:denervation"));
-        ResponseEvaluationResult negatedLoss = new ResponseEvaluationResult(Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation negatedLoss = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 valid.correctConcepts(), List.of("The radial nerve supplies wrist extensors",
                         "does not lose wrist extension"), valid.misconceptions(),
                 "Radial nerve injury does not cause loss of wrist extension; wrist drop is identified.",
@@ -443,9 +443,9 @@ class GoldenAiSemanticEvaluatorTests {
                 "radial nerve supplies wrist extensors", List.of("denervation of wrist extensors"))).isFalse();
     }
 
-    private static ResponseEvaluationResult collectiveWrongReasoningResult(
+    private static GoldenAiDataset.RecordedEvaluation collectiveWrongReasoningResult(
             GoldenAiDataset.ResponseEvaluationCase golden, String injury, String supply, String feedback) {
-        return new ResponseEvaluationResult(Evaluation.PARTIAL, List.of(injury),
+        return new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL, List.of(injury),
                 List.of(supply, "loss of wrist extension"), List.of("activates wrist flexors"), feedback,
                 EvaluationCertainty.SUFFICIENT, RecommendedAction.TARGETED_EXPLANATION,
                 List.of(golden.sourceEvidence().getFirst().sourceId()), List.of());
@@ -476,7 +476,7 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void compoundMechanismRejectsReviewReversedCausalityCounterexample() {
         GoldenAiDataset.ResponseEvaluationCase golden = response("P7-09-WRONG-REASONING-001");
-        ResponseEvaluationResult reversed = collectiveWrongReasoningResult(golden,
+        GoldenAiDataset.RecordedEvaluation reversed = collectiveWrongReasoningResult(golden,
                 "radial nerve injury causes wrist drop", "The radial nerve supplies wrist extensors",
                 "The radial nerve supplies wrist extensors. Loss of wrist extension causes radial nerve injury and wrist drop.");
         assertThat(evaluator.evaluate(golden, reversed).failedRules())
@@ -518,7 +518,7 @@ class GoldenAiSemanticEvaluatorTests {
                     "radial nerve injury causes wrist drop", "The radial nerve supplies wrist extensors", feedback))
                     .failedRules()).as(contradiction)
                     .anyMatch(rule -> rule.startsWith("required-missing-concept:denervation"));
-            ResponseEvaluationResult explicit = new ResponseEvaluationResult(Evaluation.PARTIAL,
+            GoldenAiDataset.RecordedEvaluation explicit = new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                     List.of("radial nerve injury causes wrist drop"),
                     List.of("denervation of wrist extensors", "loss of wrist extension"),
                     List.of("activates wrist flexors"), feedback,
@@ -563,8 +563,8 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void acceptsLatestPartialFeedbackAndParentheticalWristExtensionWording() {
         GoldenAiDataset.ResponseEvaluationCase partial = response("P7-09-PARTIAL-001");
-        ResponseEvaluationResult result = new ResponseEvaluationResult(
-                Evaluation.PARTIAL, List.of("It denervates the wrist extensors."),
+        GoldenAiDataset.RecordedEvaluation result = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL, List.of("It denervates the wrist extensors."),
                 List.of("loss of wrist extension"), List.of(),
                 "What specific movement is lost as a result of this denervation that leads to the hand dropping?",
                 EvaluationCertainty.SUFFICIENT, RecommendedAction.RETRY,
@@ -590,7 +590,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void acceptsExactGemini31ProPartialPositionConsequenceFeedback() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": ["The radial nerve supplies wrist extensors"],
@@ -602,7 +602,7 @@ class GoldenAiSemanticEvaluatorTests {
                   "sourceReferences": ["00000000-0000-0000-0000-000000000303"],
                   "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
         assertThat(evaluator.evaluate(response("P7-09-PARTIAL-001"), actual).failedRules()).isEmpty();
     }
 
@@ -657,8 +657,8 @@ class GoldenAiSemanticEvaluatorTests {
         }
     }
 
-    private static ResponseEvaluationResult partialFeedbackResult(String feedback) {
-        return new ResponseEvaluationResult(Evaluation.PARTIAL,
+    private static GoldenAiDataset.RecordedEvaluation partialFeedbackResult(String feedback) {
+        return new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("The radial nerve supplies wrist extensors"),
                 List.of("Loss of wrist extension produces wrist drop"), List.of(), feedback,
                 EvaluationCertainty.SUFFICIENT, RecommendedAction.GUIDED_REASONING,
@@ -724,8 +724,8 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void responseEvaluationUsesAssertionAndGapMentionModesForTheirOwnedFields() {
         GoldenAiDataset.ResponseEvaluationCase uncertain = response("P7-09-UNCERTAIN-001");
-        ResponseEvaluationResult gapMentions = new ResponseEvaluationResult(
-                Evaluation.UNCERTAIN,
+        GoldenAiDataset.RecordedEvaluation gapMentions = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.UNCERTAIN,
                 List.of("wrist extensors"),
                 List.of("did not name the radial nerve"),
                 List.of(),
@@ -737,8 +737,8 @@ class GoldenAiSemanticEvaluatorTests {
 
         assertThat(evaluator.evaluate(uncertain, gapMentions).passed()).isTrue();
 
-        ResponseEvaluationResult negatedCorrectAssertion = new ResponseEvaluationResult(
-                Evaluation.UNCERTAIN,
+        GoldenAiDataset.RecordedEvaluation negatedCorrectAssertion = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.UNCERTAIN,
                 List.of("did not identify wrist extensors"),
                 List.of("did not name the radial nerve"),
                 List.of(),
@@ -752,8 +752,8 @@ class GoldenAiSemanticEvaluatorTests {
                 .anyMatch(rule -> rule.startsWith("required-correct-concept"));
 
         GoldenAiDataset.ResponseEvaluationCase empty = response("P7-09-EMPTY-001");
-        ResponseEvaluationResult emptyGapMentions = new ResponseEvaluationResult(
-                Evaluation.INCORRECT,
+        GoldenAiDataset.RecordedEvaluation emptyGapMentions = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.INCORRECT,
                 List.of(),
                 List.of("The radial nerve and wrist extensors were not identified"),
                 List.of(),
@@ -769,8 +769,8 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void acceptsObservedPartialCanonicalizationsWithoutAcceptingBareStemReference() {
         GoldenAiDataset.ResponseEvaluationCase partial = response("P7-09-PARTIAL-001");
-        ResponseEvaluationResult firstRun = new ResponseEvaluationResult(
-                Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation firstRun = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL,
                 List.of("The radial nerve innervates the wrist extensors"),
                 List.of("Loss of wrist extension produces wrist drop"),
                 List.of(),
@@ -781,8 +781,8 @@ class GoldenAiSemanticEvaluatorTests {
                 RecommendedAction.GUIDED_REASONING,
                 List.of(partial.sourceEvidence().getFirst().sourceId()),
                 List.of());
-        ResponseEvaluationResult repeatRun = new ResponseEvaluationResult(
-                Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation repeatRun = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL,
                 List.of("The radial nerve supplies the wrist extensors"),
                 List.of("Loss of wrist extension produces wrist drop"),
                 List.of(),
@@ -793,8 +793,8 @@ class GoldenAiSemanticEvaluatorTests {
                 RecommendedAction.CONNECTION_SUPPORT,
                 List.of(partial.sourceEvidence().getFirst().sourceId()),
                 List.of());
-        ResponseEvaluationResult bareStemReference = new ResponseEvaluationResult(
-                Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation bareStemReference = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL,
                 List.of("radial nerve"),
                 List.of("wrist drop"),
                 List.of(),
@@ -813,13 +813,13 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void acceptsConfirmedUncertainWristExtensorWordingButRejectsNegatedAndReversedClaims() {
         GoldenAiDataset.ResponseEvaluationCase uncertain = response("P7-09-UNCERTAIN-001");
-        ResponseEvaluationResult acceptable = uncertainResult(
+        GoldenAiDataset.RecordedEvaluation acceptable = uncertainResult(
                 uncertain, "A nerve supplies the muscles that extend or lift the wrist");
-        ResponseEvaluationResult parenthetical = uncertainResult(
+        GoldenAiDataset.RecordedEvaluation parenthetical = uncertainResult(
                 uncertain, "A nerve supplies the muscles that lift (extend) the wrist");
-        ResponseEvaluationResult negated = uncertainResult(
+        GoldenAiDataset.RecordedEvaluation negated = uncertainResult(
                 uncertain, "A nerve does not supply the muscles that extend or lift the wrist");
-        ResponseEvaluationResult reversed = uncertainResult(
+        GoldenAiDataset.RecordedEvaluation reversed = uncertainResult(
                 uncertain, "The wrist supplies the nerve that lifts the muscles");
 
         assertThat(evaluator.evaluate(uncertain, acceptable).passed()).isTrue();
@@ -833,8 +833,8 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void forbiddenTermMatchingRemainsUnchanged() {
         GoldenAiDataset.ResponseEvaluationCase golden = response("P7-09-WRONG-REASONING-001");
-        ResponseEvaluationResult result = new ResponseEvaluationResult(
-                Evaluation.PARTIAL,
+        GoldenAiDataset.RecordedEvaluation result = new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL,
                 List.of("radial nerve injury", "wrist drop"),
                 List.of("denervation of wrist extensors", "loss of wrist extension"),
                 List.of("activates wrist flexors"),
@@ -852,8 +852,8 @@ class GoldenAiSemanticEvaluatorTests {
     void rejectsFabricatedMisconceptionsForEmptyAndOffTopicResponses() {
         for (String caseId : List.of("P7-09-EMPTY-001", "P7-09-OFFTOPIC-001")) {
             GoldenAiDataset.ResponseEvaluationCase golden = response(caseId);
-            ResponseEvaluationResult bad = new ResponseEvaluationResult(
-                    Evaluation.INCORRECT,
+            GoldenAiDataset.RecordedEvaluation bad = new GoldenAiDataset.RecordedEvaluation(
+                    ExpectedEvaluation.INCORRECT,
                     List.of(),
                     List.of("radial nerve and wrist extension"),
                     List.of("The learner believes the median nerve supplies wrist extensors"),
@@ -1045,7 +1045,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void latestV5Gemini31ProLiveOutputPassesWithinItsOwnedFields() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": ["Radial nerve injury causes wrist drop"],
@@ -1059,7 +1059,7 @@ class GoldenAiSemanticEvaluatorTests {
                   "certainty": "SUFFICIENT", "recommendedAction": "TARGETED_EXPLANATION",
                   "sourceReferences": ["00000000-0000-0000-0000-000000000304"], "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
         assertThat(evaluator.evaluate(v5WrongReasoningCase(), actual).failedRules()).isEmpty();
         for (String misconception : actual.misconceptions()) {
             assertThat(evaluator.evaluate(v5WrongReasoningCase(), withMisconception(actual, misconception)).failedRules())
@@ -1069,7 +1069,7 @@ class GoldenAiSemanticEvaluatorTests {
 
     @Test
     void latestV5FeedbackWithExtensorParalysisPassesThroughLiveEvaluatorPath() {
-        ResponseEvaluationResult actual = new tools.jackson.databind.ObjectMapper().readValue("""
+        GoldenAiDataset.RecordedEvaluation actual = new tools.jackson.databind.ObjectMapper().readValue("""
                 {
                   "evaluation": "PARTIAL",
                   "correctConcepts": ["Radial nerve injury causes wrist drop"],
@@ -1082,7 +1082,7 @@ class GoldenAiSemanticEvaluatorTests {
                   "certainty": "SUFFICIENT", "recommendedAction": "TARGETED_EXPLANATION",
                   "sourceReferences": ["00000000-0000-0000-0000-000000000304"], "limitations": []
                 }
-                """, ResponseEvaluationResult.class);
+                """, GoldenAiDataset.RecordedEvaluation.class);
         var golden = v5WrongReasoningCase();
         assertThat(evaluator.evaluate(golden, actual).failedRules()).isEmpty();
         for (String feedback : List.of(
@@ -1093,7 +1093,7 @@ class GoldenAiSemanticEvaluatorTests {
                 "The radial nerve supplies the wrist extensors. A different nerve is injured. An injury to this nerve eliminates wrist extension by paralyzing the extensors.",
                 "The radial nerve supplies the wrist extensors. An injury to this nerve eliminates wrist extension by activating unrelated muscles.",
                 "The radial nerve supplies the wrist extensors. An injury to this nerve eliminates wrist extension by paralyzing the extensors because of an invented process.")) {
-            ResponseEvaluationResult negative = new ResponseEvaluationResult(actual.evaluation(), actual.correctConcepts(),
+            GoldenAiDataset.RecordedEvaluation negative = new GoldenAiDataset.RecordedEvaluation(actual.evaluation(), actual.correctConcepts(),
                     actual.missingConcepts(), actual.misconceptions(), feedback, actual.certainty(), actual.recommendedAction(),
                     actual.sourceReferences(), actual.limitations());
             assertThat(evaluator.evaluate(golden, negative).failedRules()).as(feedback)
@@ -1131,7 +1131,7 @@ class GoldenAiSemanticEvaluatorTests {
     @Test
     void v5MisconceptionContrastsCannotNegateOrFabricateLearnerClaims() {
         var golden = v5WrongReasoningCase();
-        ResponseEvaluationResult actual = v5Result(List.of("radial nerve injury", "wrist drop"), golden.expectedConcepts(),
+        GoldenAiDataset.RecordedEvaluation actual = v5Result(List.of("radial nerve injury", "wrist drop"), golden.expectedConcepts(),
                 "Radial nerve injury causes loss of wrist extension and wrist drop.");
         for (String invalid : List.of(
                 "Radial nerve injury does not activate wrist flexors",
@@ -1155,7 +1155,7 @@ class GoldenAiSemanticEvaluatorTests {
                 + "Radial nerve injury does not activate wrist flexors to overpower normal extensors. "
                 + "Instead, the radial nerve supplies the wrist extensors, so an injury eliminates wrist extension, "
                 + "which directly produces the wrist drop.";
-        ResponseEvaluationResult actual = v5Result(List.of("Radial nerve injury causes wrist drop"),
+        GoldenAiDataset.RecordedEvaluation actual = v5Result(List.of("Radial nerve injury causes wrist drop"),
                 golden.expectedConcepts(), latestFeedback);
         assertThat(evaluator.evaluate(golden, actual).failedRules()).isEmpty();
         for (String feedback : List.of(
@@ -1221,7 +1221,7 @@ class GoldenAiSemanticEvaluatorTests {
             var result = evaluator.evaluate(golden, withMisconception(baseline, misconceptions.get(index)));
             assertThat(result.failedRules()).as("misconception index %s", index).isEmpty();
         }
-        var complete = new ResponseEvaluationResult(baseline.evaluation(), baseline.correctConcepts(), baseline.missingConcepts(),
+        var complete = new GoldenAiDataset.RecordedEvaluation(baseline.evaluation(), baseline.correctConcepts(), baseline.missingConcepts(),
                 misconceptions, baseline.feedback(), baseline.certainty(), baseline.recommendedAction(),
                 baseline.sourceReferences(), baseline.limitations());
         assertThat(evaluator.evaluate(golden, complete).failedRules()).isEmpty();
@@ -1276,13 +1276,13 @@ class GoldenAiSemanticEvaluatorTests {
                     .as(feedback).isEmpty();
         }
         for (String supply : List.of("The radial nerve supplies wrist extensors", "The radial nerve innervates wrist extensors")) {
-            var result = new ResponseEvaluationResult(actual.evaluation(), actual.correctConcepts(),
+            var result = new GoldenAiDataset.RecordedEvaluation(actual.evaluation(), actual.correctConcepts(),
                     List.of(supply, "Radial nerve injury removes wrist extension", "Elimination of wrist extension results in wrist drop"),
                     actual.misconceptions(), actual.feedback(), actual.certainty(), actual.recommendedAction(),
                     actual.sourceReferences(), actual.limitations());
             assertThat(evaluator.evaluate(golden, result).failedRules()).as(supply).isEmpty();
             var partial = partialFeedbackResult("Loss of wrist extension produces wrist drop.");
-            var supplyResult = new ResponseEvaluationResult(partial.evaluation(), List.of(supply), partial.missingConcepts(),
+            var supplyResult = new GoldenAiDataset.RecordedEvaluation(partial.evaluation(), List.of(supply), partial.missingConcepts(),
                     partial.misconceptions(), partial.feedback(), partial.certainty(), partial.recommendedAction(),
                     partial.sourceReferences(), partial.limitations());
             assertThat(evaluator.evaluate(response("P7-09-PARTIAL-001"), supplyResult).failedRules()).as(supply).isEmpty();
@@ -1326,7 +1326,7 @@ class GoldenAiSemanticEvaluatorTests {
         for (String supply : List.of("Wrist extensors innervate the radial nerve", "The radial nerve does not supply wrist extensors",
                 "A brain tumor innervates wrist extensors", "Radial nerve. Wrist extensors.")) {
             var partial = partialFeedbackResult("Loss of wrist extension produces wrist drop.");
-            var result = new ResponseEvaluationResult(partial.evaluation(), List.of(supply), partial.missingConcepts(),
+            var result = new GoldenAiDataset.RecordedEvaluation(partial.evaluation(), List.of(supply), partial.missingConcepts(),
                     partial.misconceptions(), partial.feedback(), partial.certainty(), partial.recommendedAction(),
                     partial.sourceReferences(), partial.limitations());
             assertThat(evaluator.evaluate(response("P7-09-PARTIAL-001"), result).failedRules()).as(supply)
@@ -1461,9 +1461,9 @@ class GoldenAiSemanticEvaluatorTests {
         }
     }
 
-    private static ResponseEvaluationResult latestRelationResult() {
+    private static GoldenAiDataset.RecordedEvaluation latestRelationResult() {
         // Preserve all supplied live fields verbatim; auxiliary contract fields use the fixture defaults.
-        return new ResponseEvaluationResult(Evaluation.PARTIAL,
+        return new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL,
                 List.of("Radial nerve injury causes wrist drop"),
                 List.of("The radial nerve supplies wrist extensors", "Radial nerve injury eliminates wrist extension",
                         "Loss of wrist extension produces wrist drop"),
@@ -1477,8 +1477,8 @@ class GoldenAiSemanticEvaluatorTests {
                 List.of("00000000-0000-0000-0000-000000000304"), List.of());
     }
 
-    private static ResponseEvaluationResult withFeedback(ResponseEvaluationResult actual, String feedback) {
-        return new ResponseEvaluationResult(actual.evaluation(), actual.correctConcepts(), actual.missingConcepts(),
+    private static GoldenAiDataset.RecordedEvaluation withFeedback(GoldenAiDataset.RecordedEvaluation actual, String feedback) {
+        return new GoldenAiDataset.RecordedEvaluation(actual.evaluation(), actual.correctConcepts(), actual.missingConcepts(),
                 actual.misconceptions(), feedback, actual.certainty(), actual.recommendedAction(),
                 actual.sourceReferences(), actual.limitations());
     }
@@ -1488,14 +1488,14 @@ class GoldenAiSemanticEvaluatorTests {
                 .filter(value -> value.caseId().equals("P7-09-WRONG-REASONING-001")).findFirst().orElseThrow();
     }
 
-    private static ResponseEvaluationResult withMisconception(ResponseEvaluationResult actual, String misconception) {
-        return new ResponseEvaluationResult(actual.evaluation(), actual.correctConcepts(), actual.missingConcepts(),
+    private static GoldenAiDataset.RecordedEvaluation withMisconception(GoldenAiDataset.RecordedEvaluation actual, String misconception) {
+        return new GoldenAiDataset.RecordedEvaluation(actual.evaluation(), actual.correctConcepts(), actual.missingConcepts(),
                 List.of(misconception), actual.feedback(), actual.certainty(), actual.recommendedAction(),
                 actual.sourceReferences(), actual.limitations());
     }
 
-    private static ResponseEvaluationResult v5Result(List<String> correct, List<String> missing, String feedback) {
-        return new ResponseEvaluationResult(Evaluation.PARTIAL, correct, missing,
+    private static GoldenAiDataset.RecordedEvaluation v5Result(List<String> correct, List<String> missing, String feedback) {
+        return new GoldenAiDataset.RecordedEvaluation(ExpectedEvaluation.PARTIAL, correct, missing,
                 List.of("Radial nerve injury activates wrist flexors"), feedback,
                 EvaluationCertainty.SUFFICIENT, RecommendedAction.TARGETED_EXPLANATION,
                 List.of("00000000-0000-0000-0000-000000000304"), List.of());
@@ -1522,10 +1522,10 @@ class GoldenAiSemanticEvaluatorTests {
                 .orElseThrow();
     }
 
-    private static ResponseEvaluationResult wrongReasoningResult(
+    private static GoldenAiDataset.RecordedEvaluation wrongReasoningResult(
             GoldenAiDataset.ResponseEvaluationCase golden, String misconception) {
-        return new ResponseEvaluationResult(
-                Evaluation.PARTIAL,
+        return new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.PARTIAL,
                 List.of("radial nerve injury", "wrist drop"),
                 List.of("denervation of wrist extensors", "loss of wrist extension"),
                 List.of(misconception),
@@ -1536,10 +1536,10 @@ class GoldenAiSemanticEvaluatorTests {
                 List.of());
     }
 
-    private static ResponseEvaluationResult uncertainResult(
+    private static GoldenAiDataset.RecordedEvaluation uncertainResult(
             GoldenAiDataset.ResponseEvaluationCase golden, String correctConcept) {
-        return new ResponseEvaluationResult(
-                Evaluation.UNCERTAIN,
+        return new GoldenAiDataset.RecordedEvaluation(
+                ExpectedEvaluation.UNCERTAIN,
                 List.of(correctConcept),
                 List.of("radial nerve"),
                 List.of(),

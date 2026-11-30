@@ -58,8 +58,8 @@ describe('ActivityRenderer', () => {
   })
 
   it.each([
-    { activity: { ...base, type: 'FEEDBACK', content: null }, heading: 'Feedback', message: 'Feedback is not available for this activity yet.' },
-    { activity: { ...base, type: 'REFLECTION', content: null }, heading: 'Reflection', message: 'Reflection content is not available for this activity yet.' },
+    { activity: { ...base, type: 'FEEDBACK', content: null }, heading: 'Feedback', message: 'Consider the explanation from your last response before continuing.' },
+    { activity: { ...base, type: 'REFLECTION', content: null }, heading: 'Reflection', message: 'Recall one idea you can now explain and one you want to revisit.' },
     { activity: { ...base, type: 'VISUAL', content: null }, heading: 'Visual activity', message: 'Visual learning content is not available for this activity yet.' },
   ] satisfies Array<{ activity: StudyMissionActivity; heading: string; message: string }>)('renders a bounded null-content $activity.type state', ({ activity, heading, message }) => {
     renderActivity(activity)

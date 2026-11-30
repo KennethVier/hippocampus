@@ -158,7 +158,41 @@ never hide disagreement in an average or override it with a grammar verdict.
 
 ## Current case set and acceptance
 
-Review the complete current Golden v5 response-evaluation set:
+**Current authority — acceptance reconciled 2026-11-03:** ADR-0012 and the
+updated authority were ACCEPTED on 2026-11-03. The dated proposal-stage text
+below is retained as history; its pending-acceptance wording is superseded by
+the [accepted ADR-0012](ADR-0012-binary-student-answer-evaluation.md) approval
+record. Qualification, production activation, and release gates remain separate.
+
+### Binary-reset target clarification — 2026-11-03
+
+The following original v5 case table, rubric/resource references, and retained
+qualification evidence remain historical under their original identities.
+The approved binary product direction and proposed
+[ADR-0012](ADR-0012-binary-student-answer-evaluation.md) identify
+`RESPONSE_EVALUATION_V9` / a self-contained Golden v7 response-evaluation set
+as the new qualification target. This target has no qualification approval yet;
+updated authority and ADR-0012 acceptance must precede code implementation.
+
+ADR-0011 remains ACCEPTED and its four layers, field-specific semantic review,
+independent adjudication, qualified medical review where required, complete-set
+acceptance, identity retention, and PASS/FAIL/PENDING rules remain unchanged.
+Apply them to the complete new v7 required set once implemented. Preserve
+Golden v1-v6, frozen V1-V8 prompts, original human decisions including
+7 PASS / 2 FAIL, reports, and prior fingerprints; do not transfer their approval
+or recompute their meaning under the binary rubric.
+
+V6 task-level routing approval does not authorize V9. ADR-0012 proposes one
+default-unset exact prompt-version production release pin, with release-owner
+attestation tied to fresh V9/v7 qualification and intended configuration.
+ADR-0008 and the Provider Router remain unchanged. After authority acceptance,
+isolated implementation/qualification tests may precede release approval, but
+production activation/deployment and completion require all existing validation,
+external implementation review, independent security, and release gates.
+
+### Original v5 case set (historical)
+
+The original acceptance required review of the complete Golden v5 response-evaluation set:
 
 | Case ID | Coverage |
 | --- | --- |
@@ -294,6 +328,11 @@ Align Documents 15, 25, and 27, both ADR indexes, and P7-09 notes. Preserve trac
 status, Definition of Done, existing review/security gates, and ADR-0008.
 
 # Clarification History
+
+- **2026-11-03 — Project Hippocampus Team:** Recorded V9 / self-contained Golden
+  v7 as the proposed binary-reset target, retaining all four accepted layers
+  and original historical evidence. ADR-0012 remains PROPOSED; no qualification,
+  release, or implementation approval is granted by this target clarification.
 
 - **2026-10-08 — Project Hippocampus Team:** Explicitly authorized Maven
   evidence-collection success while human semantic review and overall Golden

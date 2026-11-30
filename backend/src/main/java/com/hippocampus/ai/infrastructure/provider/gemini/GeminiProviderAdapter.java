@@ -159,6 +159,14 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
     }
 
     private static Prompt prompt(ProviderExecutionRequest request) {
+        return new Prompt(List.of(
+                new SystemMessage(request.promptContext().systemPrompt()),
+                new UserMessage(request.promptContext().taskPrompt())), requestOptions(request));
+    }
+
+    /** Builds the options used for execution, also available to offline qualification evidence. */
+    public static GoogleGenAiChatOptions requestOptions(ProviderExecutionRequest request) {
+        Objects.requireNonNull(request, "request must not be null");
         var optionsBuilder = GoogleGenAiChatOptions.builder()
                 .model(request.target().modelId())
                 .maxOutputTokens(request.promptContext().reservedOutputTokens())
@@ -171,7 +179,8 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
                         || promptId == PromptId.RESPONSE_EVALUATION_V5
                         || promptId == PromptId.RESPONSE_EVALUATION_V6
                         || promptId == PromptId.RESPONSE_EVALUATION_V7
-                        || promptId == PromptId.RESPONSE_EVALUATION_V8);
+                        || promptId == PromptId.RESPONSE_EVALUATION_V8
+                        || promptId == PromptId.RESPONSE_EVALUATION_V9);
         // Repair retains the original output contract, but has its own task/prompt identity.
         // Keep this bounded transformation policy confined to response-evaluation repair.
         boolean responseEvaluationRepair = request.taskType() == AiTaskType.STRUCTURED_OUTPUT_REPAIR
@@ -180,10 +189,7 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
                 && (atomicResponseEvaluation || responseEvaluationRepair)) {
             optionsBuilder.thinkingLevel(GoogleGenAiThinkingLevel.LOW);
         }
-        GoogleGenAiChatOptions options = optionsBuilder.build();
-        return new Prompt(List.of(
-                new SystemMessage(request.promptContext().systemPrompt()),
-                new UserMessage(request.promptContext().taskPrompt())), options);
+        return optionsBuilder.build();
     }
 
     private void validateRequest(ProviderExecutionRequest request) {

@@ -18,6 +18,24 @@ class GoldenAiDatasetValidationTests {
     private final GoldenAiDatasetLoader loader = new GoldenAiDatasetLoader();
 
     @Test
+    void v7IsSelfContainedAndOnlyAllowsBinaryGradesWhileHistoryRemainsReadable() {
+        var current = loader.loadAll("v7");
+        assertThat(current.version()).isEqualTo("v7");
+        assertThat(current.responseEvaluations()).hasSize(9);
+        for (var c : current.responseEvaluations()) {
+            assertThat(c.allowedEvaluations()).hasSize(1).allMatch(e ->
+                    e == GoldenAiDataset.ExpectedEvaluation.CORRECT || e == GoldenAiDataset.ExpectedEvaluation.INCORRECT);
+            if (!c.caseId().equals("P7-09-CORRECT-001") && !c.caseId().equals("P7-09-PARAPHRASE-001")) {
+                assertThat(c.allowedEvaluations()).containsExactly(GoldenAiDataset.ExpectedEvaluation.INCORRECT);
+            }
+        }
+        assertThat(response(loader.loadAll("v6"), "P7-09-INCORRECT-001").allowedEvaluations())
+                .containsExactly(GoldenAiDataset.ExpectedEvaluation.PARTIAL);
+        assertThat(response(current, "P7-09-INCORRECT-001").requiredCorrectConceptGroups()).isNotEmpty();
+        assertThat(response(current, "P7-09-WRONG-REASONING-001").expectedConcepts()).hasSize(3);
+    }
+
+    @Test
     void v6ChangesOnlyCaseFiveAndPreservesV5Classification() {
         var v5 = loader.loadAll("v5");
         var v6 = loader.loadAll("v6");
@@ -25,10 +43,10 @@ class GoldenAiDatasetValidationTests {
         var revised = response(v6, "P7-09-INCORRECT-001");
         assertThat(loader.loadAll().version()).isEqualTo("v5");
         assertThat(v6.version()).isEqualTo("v6");
-        assertThat(oldCase.allowedEvaluations()).containsExactly(com.hippocampus.ai.domain.Evaluation.INCORRECT);
-        assertThat(oldCase.forbiddenEvaluations()).contains(com.hippocampus.ai.domain.Evaluation.PARTIAL);
-        assertThat(revised.allowedEvaluations()).containsExactly(com.hippocampus.ai.domain.Evaluation.PARTIAL);
-        assertThat(revised.forbiddenEvaluations()).contains(com.hippocampus.ai.domain.Evaluation.CORRECT);
+        assertThat(oldCase.allowedEvaluations()).containsExactly(GoldenAiDataset.ExpectedEvaluation.INCORRECT);
+        assertThat(oldCase.forbiddenEvaluations()).contains(GoldenAiDataset.ExpectedEvaluation.PARTIAL);
+        assertThat(revised.allowedEvaluations()).containsExactly(GoldenAiDataset.ExpectedEvaluation.PARTIAL);
+        assertThat(revised.forbiddenEvaluations()).contains(GoldenAiDataset.ExpectedEvaluation.CORRECT);
         assertThat(revised.requiredCorrectConceptGroups().getFirst()).contains("wrist-extensor paralysis");
         assertThat(revised.allowedMisconceptionGroups()).isEqualTo(oldCase.allowedMisconceptionGroups());
         assertThat(revised.sourceEvidence()).isEqualTo(oldCase.sourceEvidence());
@@ -108,11 +126,11 @@ class GoldenAiDatasetValidationTests {
                 response(dataset, "P7-09-WRONG-REASONING-001");
 
         assertThat(partial.studentResponse()).isEqualTo("It denervates the wrist extensors.");
-        assertThat(partial.allowedEvaluations()).containsExactly(com.hippocampus.ai.domain.Evaluation.PARTIAL);
+        assertThat(partial.allowedEvaluations()).containsExactly(GoldenAiDataset.ExpectedEvaluation.PARTIAL);
         assertThat(partial.forbiddenEvaluations())
                 .containsExactlyInAnyOrder(
-                        com.hippocampus.ai.domain.Evaluation.CORRECT,
-                        com.hippocampus.ai.domain.Evaluation.INCORRECT);
+                        GoldenAiDataset.ExpectedEvaluation.CORRECT,
+                        GoldenAiDataset.ExpectedEvaluation.INCORRECT);
         assertThat(partial.requiredCorrectConceptGroups()).noneMatch(group -> group.contains("radial nerve"));
         assertThat(partial.requiredCorrectConceptGroups()).anyMatch(group -> group.stream()
                 .anyMatch(term -> term.contains("denervat") || term.contains("loss of input")));
@@ -122,7 +140,7 @@ class GoldenAiDatasetValidationTests {
         assertThat(wrongReasoning.question()).startsWith("A patient cannot actively extend the wrist");
         assertThat(wrongReasoning.question()).doesNotContain("radial nerve", "wrist drop");
         assertThat(wrongReasoning.allowedEvaluations())
-                .containsExactly(com.hippocampus.ai.domain.Evaluation.PARTIAL);
+                .containsExactly(GoldenAiDataset.ExpectedEvaluation.PARTIAL);
         assertThat(wrongReasoning.requiredCorrectConceptGroups())
                 .anyMatch(group -> group.contains("radial nerve"))
                 .anyMatch(group -> group.contains("wrist drop"));
@@ -269,7 +287,7 @@ class GoldenAiDatasetValidationTests {
 
     @Test
     void rejectsUnknownVersionsAndInvalidHeaders() throws IOException {
-        for (String version : List.of("v0", "v7", "", "V5")) {
+        for (String version : List.of("v0", "v99", "", "V5")) {
             assertThatThrownBy(() -> loader.loadAll(version))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unsupported");
         }

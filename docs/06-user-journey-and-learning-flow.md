@@ -1,12 +1,12 @@
 ---
 Document ID: 06
 Title: User Journey & Learning Flow
-Version: 1.0.1
+Version: 1.0.3
 Status: Final
 Owner: Project Hippocampus Team
 Authors: Project Hippocampus Team
 Created: 2026-08-23
-Last Updated: 2026-10-03
+Last Updated: 2026-11-03
 Purpose: Define the end-to-end student journey and evidence-aligned learning flow through Hippocampus.
 Scope: Entry paths, material intake, study planning, Study Mission stages, learning-state adaptation, review loops, continuity, exceptions, and requirement traceability.
 Audience: Product, UX, engineering, AI, research, and medical-education contributors.
@@ -568,7 +568,7 @@ Completing a presentation-only activity:
 
 - marks the activity as finished so the learner can move forward;
 - does **not** create a `StudentAttempt`;
-- does **not** produce `CORRECT`, `PARTIAL`, or `INCORRECT` evidence;
+- does **not** produce `CORRECT` or `INCORRECT` evidence;
 - does **not** directly establish `UNDERSTANDING` evidence.
 
 ## Understanding Check (ADR-0010)
@@ -590,9 +590,23 @@ The Understanding Check is evaluated and its outcome maps to
 
 ```text
 CORRECT  → DEVELOPING
-PARTIAL  → WEAK
 INCORRECT → INSUFFICIENT
 ```
+
+For newly graded attempts, the approved binary product direction recognizes
+essential medically valid meaning, including equivalent wording. Missing or
+materially wrong essential requirements produce `INCORRECT`, even when other
+knowledge is demonstrated. Feedback preserves that knowledge and explains the
+specific gaps/errors without partial scoring or permission to progress.
+
+Historical `PARTIAL` attempts retain their original `WEAK` interpretation and
+unsuccessful-attempt behavior through a history-only compatibility value; they
+are not regraded. Unknown historical outcomes fail explicitly. Unassessable
+responses fail operationally without a grade, attempt, activity completion,
+evidence update, or mission advancement. See
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md), ACCEPTED with the
+updated authority on 2026-11-03. Acceptance does not grant V9 production
+activation or replace qualification and release gates.
 
 An Understanding Check does **not** establish `RECALL`.
 `RECALL` remains a separate dimension established only through normal
@@ -1327,10 +1341,15 @@ Feature
 
 # 35. Revision History
 
+- **1.0.3 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0.0 | 2026-08-23 | Project Hippocampus Team | Initial finalized end-to-end student journey and learning flow |
 | 1.0.1 | 2026-10-03 | Project Hippocampus Team | Restored adaptive explanation requirements and aligned presentation completion and Understanding Checks with ADR-0010 |
+| 1.0.2 | 2026-11-03 | Project Hippocampus Team | Recorded approved binary grading direction, historical compatibility, and unassessability safeguards; ADR-0012 remains proposed and implementation gated |
 
 ---
 
@@ -1341,3 +1360,8 @@ Feature
 **Reviewed By:** Project Hippocampus Team
 
 **Approved By:** Project Hippocampus Team
+
+
+## Private MVP decision — 2026-11-30
+
+Retrieve, Understanding Check, Connect, and Apply use deterministically graded MCQs in the initial private MVP. All mission stages remain in the journey.

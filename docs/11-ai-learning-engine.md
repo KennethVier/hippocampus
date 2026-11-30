@@ -1,12 +1,12 @@
 ---
 Document ID: 11
 Title: AI Learning Engine
-Version: 1.0.4
+Version: 1.0.6
 Status: Final
 Owner: Project Hippocampus Team
 Authors: Project Hippocampus Team
 Created: 2026-08-23
-Last Updated: 2026-10-03
+Last Updated: 2026-11-03
 Purpose: Define how Hippocampus decides the next educational action using deterministic learning rules, learner context, Study Mission state, learning evidence, source readiness, time constraints, and bounded AI assistance.
 Scope: Learning-state evaluation, mission-state transitions, next-action policy, rule precedence, AI task invocation, retries, adaptation, evidence updates, anti-repetition behavior, time-aware decisions, review decisions, failure paths, and explainability.
 Audience: Product, AI, backend, architecture, QA, UX, and medical-education contributors.
@@ -627,7 +627,7 @@ Completing such a presentation via **Continue**:
 
 - closes the activity lifecycle so the learner can progress;
 - does **not** create a `StudentAttempt`;
-- does **not** produce `CORRECT`, `PARTIAL`, or `INCORRECT` evidence;
+- does **not** produce `CORRECT` or `INCORRECT` evidence;
 - does **not** directly establish `UNDERSTANDING` evidence.
 
 The Learning Engine must not treat a Continue click as competence proof.
@@ -659,16 +659,25 @@ Evaluated Understanding Check outcomes map to `EvidenceDimension.UNDERSTANDING`:
 
 ```text
 CORRECT  → DEVELOPING
-PARTIAL  → WEAK
 INCORRECT → INSUFFICIENT
 ```
+
+This is the new-attempt mapping under the approved binary product direction.
+Historical `PARTIAL` attempts retain `WEAK` evidence and their existing
+unsuccessful-attempt behavior through a history-only compatibility value such
+as `LEGACY_PARTIAL`; do not re-evaluate or silently reinterpret them as
+`INCORRECT`. Unknown historical outcomes raise an explicit failure.
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md), ACCEPTED with the
+updated authority on 2026-11-03, records the scoped change to ADR-0010.
+Acceptance does not grant V9 production activation. No new mastery-credit
+policy is introduced.
 
 An Understanding Check does **not** establish `RECALL`. Recall is a
 separate evidence dimension established only through normal retrieval.
 
-### Failed or Partial Understanding Check
+### Incorrect Understanding Check
 
-When a check is `PARTIAL` or `INCORRECT`, the Learning Engine remains
+When a newly graded check is `INCORRECT`, the Learning Engine remains
 responsible for choosing the next action. The system must not
 automatically advance merely because a check was attempted.
 
@@ -912,22 +921,26 @@ Correct
   ↓
 Brief confirmation + key rationale
 
-Partially Correct
-  ↓
-Identify correct reasoning
-+
-Highlight missing concept
-+
-Retry if useful
-
 Incorrect
   ↓
-Identify reasoning gap
+Acknowledge defensible demonstrated knowledge
++
+Explain essential omissions or material errors
++
+Teach the medically correct concept
 +
 Targeted support
 +
-Retry
+Retry when selected by the Learning Engine
 ```
+
+Student-answer grades are binary: `CORRECT` requires all essential requirements
+to be demonstrated through medically valid meaning, accepting valid equivalent
+wording. An assessable answer missing or materially misstating any essential
+requirement is `INCORRECT`, even when some knowledge is demonstrated. Preserve
+correct concepts, missing concepts, and actual learner-demonstrated
+misconceptions separately; omissions alone are not misconceptions. Feedback
+recognition does not award partial scoring, mastery credit, or progression.
 
 The engine should avoid giving long explanations after every correct response.
 
@@ -1106,7 +1119,7 @@ Example:
 
 ```text
 AI Evaluation:
-PARTIAL
+INCORRECT
 Missing Concept:
 posterior cord motor relationship
 Recommended Action:
@@ -1324,6 +1337,15 @@ Use:
 ## Evaluation Failure
 
 Do not update evidence from an unvalidated AI interpretation.
+
+Unassessable responses are operational failures, never fabricated `INCORRECT`
+grades. They must not create a `StudentAttempt`, finish an activity, update
+learning evidence, or advance a mission. Learner hesitation alone is not
+unassessability; evaluate the meaning actually demonstrated. AI recommendations
+never override the Learning Engine's next-action decision. V9 activation also
+requires the default-disabled prompt-version safeguard and fresh V9/Golden v7
+release evidence specified by accepted ADR-0012; prior task-level approval is
+insufficient.
 
 ## Scenario Failure
 
@@ -1773,6 +1795,10 @@ The prompt layer must implement decisions from the Learning Engine rather than i
 
 # 53. Revision History
 
+- **1.0.6 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
 | Version | Date | Author | Changes |
 |---|---|---|---|
 | 1.0.0 | 2026-08-23 | Project Hippocampus Team | Initial finalized AI Learning Engine defining deterministic educational decision logic, mission-state transitions, learner-state adaptation, AI invocation rules, evidence updates, review behavior, and explainability |
@@ -1780,6 +1806,7 @@ The prompt layer must implement decisions from the Learning Engine rather than i
 | 1.0.2 | 2026-09-30 | Project Hippocampus Team | Added explicit deterministic retrieval activity type selection aligned with ADR-0007 |
 | 1.0.3 | 2026-10-01 | Project Hippocampus Team | Added explicit deterministic application activity level selection and output-difficulty mapping aligned with ADR-0009 |
 | 1.0.4 | 2026-10-03 | Project Hippocampus Team | Integrated presentation completion and Understanding Check rules into retrieval progression without shifting established top-level numbering, aligned with ADR-0010 |
+| 1.0.5 | 2026-11-03 | Project Hippocampus Team | Recorded binary new-attempt evidence mapping and feedback, legacy PARTIAL preservation, and non-graded failures under proposed ADR-0012; Learning Engine authority unchanged |
 
 ---
 
@@ -1790,3 +1817,8 @@ The prompt layer must implement decisions from the Learning Engine rather than i
 **Reviewed By:** Project Hippocampus Team
 
 **Approved By:** Project Hippocampus Team
+
+
+## Private MVP decision — 2026-11-30
+
+In the initial private MVP the selected assessment stages retain their original action identity and evidence dimension when represented by MCQs. DEVELOPING application evidence can advance to Feedback without being promoted to STRONG. Presentation acknowledgments in Feedback and Reflection do not generate attempts or competence evidence. The Learning Engine continues to decide sequencing and progression from authorized, recorded outcomes.

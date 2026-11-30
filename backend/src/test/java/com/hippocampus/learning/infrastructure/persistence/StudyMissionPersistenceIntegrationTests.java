@@ -29,6 +29,53 @@ import com.hippocampus.testing.PostgresIntegrationTestSupport;
 
 class StudyMissionPersistenceIntegrationTests extends PostgresIntegrationTestSupport {
 
+    @Test
+    void normalPilotStartupRegistersEveryStudyMissionEndpoint() {
+        var arguments = new java.util.ArrayList<>(java.util.List.of(
+                "--hippocampus.learning.deterministic-pilot=true",
+                "--hippocampus.ai.providers.ollama-cloud.enabled=true",
+                "--hippocampus.ai.providers.ollama-cloud.api-key=startup-fixture-no-provider-calls",
+                "--hippocampus.learning.ai.evidence-retrieval.lexical-limit=8",
+                "--hippocampus.learning.ai.evidence-retrieval.vector-limit=8",
+                "--hippocampus.learning.ai.evidence-retrieval.hybrid-limit=8",
+                "--hippocampus.learning.ai.evidence-retrieval.max-query-length=256",
+                "--hippocampus.learning.ai.evidence-retrieval.max-chunks=4",
+                "--hippocampus.learning.ai.evidence-retrieval.max-visuals=0"));
+        for (String task : java.util.List.of("EXPLANATION", "QUESTION_GENERATION", "RESPONSE_EVALUATION",
+                "CONCEPT_CONNECTION", "CONTEXTUAL_APPLICATION")) {
+            String prefix = "--hippocampus.ai.task-execution.tasks[" + task + "].";
+            arguments.addAll(java.util.List.of(
+                    prefix + "max-context-tokens=8192", prefix + "reserved-output-tokens=1024",
+                    prefix + "routing-preference=LATENCY_THEN_COST",
+                    prefix + "candidates[0].provider-id=OLLAMA_CLOUD",
+                    prefix + "candidates[0].model-id=startup-fixture",
+                    prefix + "candidates[0].supported-tasks=" + task,
+                    prefix + "candidates[0].evaluation-approved-tasks=" + task,
+                    prefix + "candidates[0].available=true",
+                    prefix + "candidates[0].quota-available=true",
+                    prefix + "candidates[0].rate-limit-available=true",
+                    prefix + "candidates[0].cost-rank=0", prefix + "candidates[0].latency-rank=0",
+                    prefix + "candidates[0].routing-priority=0"));
+        }
+        try (var context = startApplicationWithFlywayAndArguments(new Class<?>[0], arguments.toArray(String[]::new))) {
+            var mappings = context.getBean("requestMappingHandlerMapping",
+                    org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping.class);
+            var routes = mappings.getHandlerMethods().keySet().stream()
+                    .flatMap(mapping -> mapping.getPatternValues().stream()
+                            .filter(path -> path.startsWith("/api/study-missions/"))
+                            .flatMap(path -> mapping.getMethodsCondition().getMethods().stream()
+                                    .map(method -> method + " " + path)))
+                    .toList();
+            assertThat(routes).containsExactlyInAnyOrder(
+                    "GET /api/study-missions/{missionId}",
+                    "POST /api/study-missions/{missionId}/activities/{activityId}/responses",
+                    "POST /api/study-missions/{missionId}/activities/{activityId}/continue",
+                    "POST /api/study-missions/{missionId}/pause",
+                    "POST /api/study-missions/{missionId}/resume",
+                    "POST /api/study-missions/{missionId}/stop");
+        }
+    }
+
     @BeforeEach
     void resetDatabase() throws SQLException {
         resetPostgresSchema();

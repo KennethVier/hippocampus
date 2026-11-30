@@ -82,6 +82,25 @@ public final class ProviderStructuredOutputSchema {
                     "recommendedAction",
                     "sourceReferences",
                     "limitations"));
+    private static final String GEMINI_RESPONSE_EVALUATION_BINARY_SCHEMA = binaryResponseEvaluationSchema();
+
+    private static String binaryResponseEvaluationSchema() {
+        Map<String, Object> judgment = new LinkedHashMap<>(RESPONSE_EVALUATION_JUDGMENT_SCHEMA);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> properties = new LinkedHashMap<>((Map<String, Object>) judgment.get("properties"));
+        properties.remove("status");
+        properties.put("fullySupported", Map.of("type", "boolean"));
+        judgment.put("properties", properties);
+        judgment.put("required", List.of("expectedConceptIndex", "expectedConcept", "studentClaims",
+                "fullySupported", "supportedComponents", "missingComponents", "demonstratedMisconceptions"));
+        Map<String, Object> schema = new LinkedHashMap<>(RESPONSE_EVALUATION_ATOMIC_SCHEMA);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> outer = new LinkedHashMap<>((Map<String, Object>) schema.get("properties"));
+        outer.put("judgments", Map.of("type", "array", "items", judgment));
+        schema.put("properties", outer);
+        return toJson(schema);
+    }
+
     private static final String GEMINI_RESPONSE_EVALUATION_ATOMIC_SCHEMA =
             toJson(RESPONSE_EVALUATION_ATOMIC_SCHEMA);
 
@@ -94,6 +113,10 @@ public final class ProviderStructuredOutputSchema {
     public static String geminiSchema(AiOutputContract outputContract, PromptId promptId) {
         if (outputContract == AiOutputContract.EXPLANATION) {
             return GEMINI_EXPLANATION_SCHEMA;
+        }
+        if (outputContract == AiOutputContract.RESPONSE_EVALUATION
+                && promptId == PromptId.RESPONSE_EVALUATION_V9) {
+            return GEMINI_RESPONSE_EVALUATION_BINARY_SCHEMA;
         }
         if (outputContract == AiOutputContract.RESPONSE_EVALUATION
                 && (promptId == PromptId.RESPONSE_EVALUATION_V4

@@ -53,15 +53,15 @@ class AiResponseEvaluationAdapterTests {
                 0,
                 0);
         AiTaskExecutionOptions options = new AiTaskExecutionOptions(
-                new PromptTokenBudget(1000, 100),
+                new PromptTokenBudget(131_072, 2_048),
                 List.of(candidate),
                 ProviderRoutingPreference.COST_THEN_LATENCY);
         when(executionPolicy.optionsFor(AiTaskType.RESPONSE_EVALUATION)).thenReturn(options);
-        adapter = new AiResponseEvaluationAdapter(orchestrator, executionPolicy);
+        adapter = new AiResponseEvaluationAdapter(orchestrator, executionPolicy, PromptId.RESPONSE_EVALUATION_V9.name());
     }
 
     @Test
-    void usesResponseEvaluationV6Prompt() {
+    void usesResponseEvaluationV9Prompt() {
         assertThat(new com.hippocampus.ai.application.prompt.PromptTemplateRegistry()
                 .resolveTask(AiTaskType.RESPONSE_EVALUATION, PromptId.RESPONSE_EVALUATION_V8.name()).promptId())
                 .isEqualTo(PromptId.RESPONSE_EVALUATION_V8);
@@ -78,7 +78,7 @@ class AiResponseEvaluationAdapterTests {
         ValidatedAiResult<?> validated = new ValidatedAiResult<>(
                 evaluationResult,
                 new ValidatedAiResult.ExecutionMetadata(
-                        "GEMINI", "test-model", "test-version", PromptId.RESPONSE_EVALUATION_V6.name(), "6"));
+                        "GEMINI", "test-model", "test-version", PromptId.RESPONSE_EVALUATION_V9.name(), "9"));
         when(orchestrator.execute(any(), any(), any(), anyList(), any()))
                 .thenReturn(CompletableFuture.completedFuture(validated));
 
@@ -95,11 +95,22 @@ class AiResponseEvaluationAdapterTests {
         verify(orchestrator).execute(
                 requestCaptor.capture(),
                 org.mockito.ArgumentMatchers.eq(AiRequestPriority.INTERACTIVE_EVALUATION),
-                any(), anyList(), any());
+                org.mockito.ArgumentMatchers.eq(new PromptTokenBudget(131_072, 4_096)), anyList(), any());
         AiTaskRequest<?> aiRequest = requestCaptor.getValue();
         assertThat(aiRequest.taskType()).isEqualTo(AiTaskType.RESPONSE_EVALUATION);
-        assertThat(aiRequest.promptVersion()).isEqualTo(PromptId.RESPONSE_EVALUATION_V6.name());
+        assertThat(aiRequest.promptVersion()).isEqualTo(PromptId.RESPONSE_EVALUATION_V9.name());
         assertThat(aiRequest.outputContract()).isEqualTo(AiOutputContract.RESPONSE_EVALUATION);
         assertThat(aiRequest.taskContext()).isInstanceOf(ResponseEvaluationInput.class);
+    }
+    @Test
+    void defaultMissingUnknownAndMismatchedPinsBlockBeforeRoutingEvenWithTaskApprovedModel() {
+        var request = new ResponseEvaluationPort.Request("Question", List.of("Concept"), "Answer", "Response");
+        for (String pin : java.util.Arrays.asList(null, "", "UNKNOWN", "RESPONSE_EVALUATION_V6", " RESPONSE_EVALUATION_V9")) {
+            var blocked = new AiResponseEvaluationAdapter(orchestrator, executionPolicy, pin);
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> blocked.evaluate(request))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("not release-approved");
+        }
+        org.mockito.Mockito.verifyNoInteractions(orchestrator);
+        org.mockito.Mockito.verify(executionPolicy, org.mockito.Mockito.never()).optionsFor(any());
     }
 }

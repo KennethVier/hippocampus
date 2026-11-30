@@ -8,6 +8,8 @@ import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.hippocampus.learning.domain.LearningActivity;
+import com.hippocampus.learning.domain.LearningActionType;
+import com.hippocampus.learning.domain.LearningStage;
 import com.hippocampus.learning.domain.StudyMission;
 import com.hippocampus.learning.domain.StudyMissionStatus;
 import com.hippocampus.learning.port.StudyMissionRepository;
@@ -20,7 +22,7 @@ import com.hippocampus.shared.domain.error.ErrorCode;
  *
  * <p>This satisfies the ADR-0010 requirement that Continue on a presentation-only
  * activity is a lifecycle transition, not a competence signal. No synthetic
- * CORRECT/PARTIAL/INCORRECT outcome is persisted.</p>
+ * CORRECT/INCORRECT outcome is persisted.</p>
  *
  * <p>Stale-mission and duplicate-completion protection mirror the snapshot check
  * in PersistActivityResponse: the write is refused if the mission has been
@@ -49,19 +51,29 @@ public class PersistPresentationCompletion {
                 .findFirst()
                 .orElseThrow(() -> stale("The activity is no longer part of this mission."));
 
-        if (!PersistActivityResponse.isUnfinished(current)) {
+        boolean finishMission = command.closureStage() == LearningStage.EVIDENCE_UPDATE;
+        boolean unfinished = PersistActivityResponse.isUnfinished(current);
+        if (!unfinished && !(finishMission && "COMPLETED".equals(current.status())
+                && current.completedAt() != null)) {
             throw new ActivityResponseException(
                     ActivityResponseException.Reason.ACTIVITY_ALREADY_COMPLETED,
                     "The presentation activity has already been completed.");
         }
+        if (command.closureStage() != null
+                && !((command.closureStage() == LearningStage.REFLECTION
+                        && current.representedActionType() == LearningActionType.FEEDBACK)
+                    || (finishMission && (current.representedActionType() == LearningActionType.FEEDBACK
+                            || current.representedActionType() == LearningActionType.REFLECT)))) {
+            throw stale("The current activity cannot complete that stage.");
+        }
 
-        LearningActivity completed = new LearningActivity(
+        LearningActivity completed = unfinished ? new LearningActivity(
                 current.id(), current.learningObjectiveId(), current.activityType(),
                 current.representedActionType(), current.questionIntent(), current.templateSignature(),
                 "COMPLETED", current.difficulty(), current.sequenceNumber(),
                 current.generatedArtifactId(), current.sourceRequired(),
                 current.startedAt() == null ? command.completedAt() : current.startedAt(),
-                command.completedAt(), current.createdAt(), current.sourceReferenceIds());
+                command.completedAt(), current.createdAt(), current.sourceReferenceIds()) : current;
 
         var activities = new ArrayList<>(mission.activities());
         int activityIndex = activities.indexOf(current);
@@ -69,8 +81,10 @@ public class PersistPresentationCompletion {
 
         StudyMission updated = new StudyMission(
                 mission.id(), mission.userId(), mission.topicId(), mission.subtopicId(),
-                mission.status(), mission.learningState(), mission.groundingMode(),
-                mission.availableTimeMinutes(), mission.startedAt(), mission.completedAt(),
+                finishMission ? StudyMissionStatus.COMPLETED : mission.status(),
+                command.closureStage() == null ? mission.learningState() : command.closureStage(), mission.groundingMode(),
+                mission.availableTimeMinutes(), mission.startedAt(),
+                finishMission ? command.completedAt() : mission.completedAt(),
                 mission.stoppedAt(), completed.id(), mission.materials(), mission.objectives(),
                 activities, mission.createdAt(), command.completedAt());
 
@@ -107,7 +121,12 @@ public class PersistPresentationCompletion {
             UUID userId,
             UUID activityId,
             Instant missionUpdatedAt,
-            Instant completedAt) {
+            Instant completedAt,
+            LearningStage closureStage) {
+
+        public Command(UUID missionId, UUID userId, UUID activityId, Instant missionUpdatedAt, Instant completedAt) {
+            this(missionId, userId, activityId, missionUpdatedAt, completedAt, null);
+        }
 
         public Command {
             Objects.requireNonNull(missionId, "missionId must not be null");

@@ -2,7 +2,7 @@ package com.hippocampus.learning.domain.policy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
 import com.hippocampus.learning.domain.LearningActionConstraints;
@@ -25,24 +25,24 @@ class ScaffoldingPolicyTests {
 
     @Test
     void correctAttemptRequiresNoScaffoldAndPartialAttemptStartsWithRetry() {
-        assertThat(policy.select(state(attempts(1, AttemptOutcome.CORRECT)))).isEmpty();
-        assertThat(policy.select(state(attempts(1, AttemptOutcome.PARTIAL))).get().actionType())
+        assertThat(policy.select(state(attempts(1, RecordedAttemptOutcome.CORRECT)))).isEmpty();
+        assertThat(policy.select(state(attempts(1, RecordedAttemptOutcome.LEGACY_PARTIAL))).get().actionType())
                 .isEqualTo(LearningActionType.RETRY);
     }
 
     @Test
     void repeatedIncorrectAttemptsFollowConfiguredProgressiveSupport() {
-        assertThat(policy.select(state(attempts(2, AttemptOutcome.INCORRECT))).get().actionType())
+        assertThat(policy.select(state(attempts(2, RecordedAttemptOutcome.INCORRECT))).get().actionType())
                 .isEqualTo(LearningActionType.HINT);
-        assertThat(policy.select(state(attempts(3, AttemptOutcome.INCORRECT))).get().actionType())
+        assertThat(policy.select(state(attempts(3, RecordedAttemptOutcome.INCORRECT))).get().actionType())
                 .isEqualTo(LearningActionType.UNDERSTAND);
-        assertThat(policy.select(state(attempts(4, AttemptOutcome.INCORRECT))).get().actionType())
+        assertThat(policy.select(state(attempts(4, RecordedAttemptOutcome.INCORRECT))).get().actionType())
                 .isEqualTo(LearningActionType.PREREQUISITE_SUPPORT);
-        assertThat(policy.select(state(attempts(5, AttemptOutcome.INCORRECT))).get().actionType())
+        assertThat(policy.select(state(attempts(5, RecordedAttemptOutcome.INCORRECT))).get().actionType())
                 .isEqualTo(LearningActionType.RETRY);
     }
 
-    private static List<RecentLearningActivity> attempts(int count, AttemptOutcome outcome) {
+    private static List<RecentLearningActivity> attempts(int count, RecordedAttemptOutcome outcome) {
         ArrayList<RecentLearningActivity> attempts = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             attempts.add(PolicyTestFixtures.activity(

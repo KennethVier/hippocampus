@@ -33,6 +33,7 @@ public class SubmitActivityResponseUseCase {
     private final StudentAttemptRepository attempts;
     private final ActivityResponseContractRepository contracts;
     private final ResponseEvaluationPort responseEvaluation;
+    private final boolean deterministicPilot;
     private final LearningEngine learningEngine;
     private final StudyMissionLearningStateAssembler learningStateAssembler;
     private final PersistActivityResponse persistence;
@@ -48,12 +49,21 @@ public class SubmitActivityResponseUseCase {
             StudyMissionLearningStateAssembler learningStateAssembler,
             PersistActivityResponse persistence,
             Clock clock) {
+        this(currentUser, missions, attempts, contracts, responseEvaluation, learningEngine,
+                learningStateAssembler, persistence, clock, false);
+    }
+
+    public SubmitActivityResponseUseCase(
+            CurrentUser currentUser, StudyMissionRepository missions, StudentAttemptRepository attempts,
+            ActivityResponseContractRepository contracts, ResponseEvaluationPort responseEvaluation,
+            LearningEngine learningEngine, StudyMissionLearningStateAssembler learningStateAssembler,
+            PersistActivityResponse persistence, Clock clock, boolean deterministicPilot) {
+        this.deterministicPilot = deterministicPilot;
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
         this.attempts = Objects.requireNonNull(attempts, "attempts must not be null");
         this.contracts = Objects.requireNonNull(contracts, "contracts must not be null");
-        this.responseEvaluation = Objects.requireNonNull(
-                responseEvaluation, "responseEvaluation must not be null");
+        this.responseEvaluation = responseEvaluation;
         this.learningEngine = Objects.requireNonNull(learningEngine, "learningEngine must not be null");
         this.learningStateAssembler = Objects.requireNonNull(
                 learningStateAssembler, "learningStateAssembler must not be null");
@@ -78,6 +88,11 @@ public class SubmitActivityResponseUseCase {
                 .orElseThrow(() -> failure(
                         ActivityResponseException.Reason.EVALUATION_CONTRACT_NOT_FOUND,
                         "The activity cannot be evaluated safely."));
+        if (deterministicPilot && (command.selectedOption() == null || command.responseText() != null
+                || !contract.acceptsPilotSelection(command.selectedOption()))) {
+            throw failure(ActivityResponseException.Reason.INVALID_RESPONSE,
+                    "This activity requires a supported multiple-choice answer.");
+        }
         String persistedResponseText = contract.supportsDeterministicEvaluation()
                 ? firstNonBlank(command.selectedOption(), command.responseText())
                 : command.responseText();
@@ -117,7 +132,9 @@ public class SubmitActivityResponseUseCase {
                 throw failure(ActivityResponseException.Reason.INVALID_RESPONSE,
                         "A response is required for this activity.");
             }
-            AttemptOutcome outcome = contract.correctOption().trim().equalsIgnoreCase(answer.trim())
+            AttemptOutcome outcome = (deterministicPilot
+                    ? contract.correctOption().equals(answer)
+                    : contract.correctOption().trim().equalsIgnoreCase(answer.trim()))
                     ? AttemptOutcome.CORRECT : AttemptOutcome.INCORRECT;
             return new Evaluation(
                     outcome,
@@ -135,6 +152,10 @@ public class SubmitActivityResponseUseCase {
             throw failure(ActivityResponseException.Reason.INVALID_RESPONSE,
                     "A written response is required for this activity.");
         }
+        if (responseEvaluation == null) {
+            throw failure(ActivityResponseException.Reason.EXTERNAL_EVALUATION_FAILED,
+                    "Response evaluation is unavailable.");
+        }
         ResponseEvaluationPort.Result evaluated;
         try {
             evaluated = responseEvaluation.evaluate(new ResponseEvaluationPort.Request(
@@ -147,19 +168,16 @@ public class SubmitActivityResponseUseCase {
         if (evaluated == null
                 || !evaluated.validated()
                 || evaluated.outcome() == null
-                || evaluated.outcome() == ResponseEvaluationPort.Outcome.UNCERTAIN
                 || evaluated.feedback() == null
                 || evaluated.feedback().isBlank()
-                || evaluated.certainty() == null
+                || evaluated.certainty() != ResponseEvaluationPort.Certainty.SUFFICIENT
                 || evaluated.recommendedAction() == null) {
             throw failure(ActivityResponseException.Reason.INVALID_EVALUATION,
                     "The response evaluation was not valid.");
         }
         AttemptOutcome outcome = switch (evaluated.outcome()) {
             case CORRECT -> AttemptOutcome.CORRECT;
-            case PARTIAL -> AttemptOutcome.PARTIAL;
             case INCORRECT -> AttemptOutcome.INCORRECT;
-            case UNCERTAIN -> throw new IllegalStateException("uncertain evaluation was not rejected");
         };
         return new Evaluation(
                 outcome, evaluated.correctConcepts(), evaluated.missingConcepts(),
