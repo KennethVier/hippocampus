@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CyclicBarrier;
@@ -99,6 +100,45 @@ class ActivityResponseEvidencePersistenceIntegrationTests extends PostgresIntegr
             assertMappedAttempt(context, fixture, LearningActivityType.VISUAL,
                     LearningActionType.UNDERSTANDING_CHECK,
                     "UNDERSTANDING_ATTEMPT", "UNDERSTANDING", 8);
+        }
+    }
+
+    @Test
+    void deterministicMultipleChoiceAttemptsPersistWithoutCreatingContextualEvidence() throws Exception {
+        try (var context = startApplicationWithFlyway()) {
+            Fixture fixture = insertOwnerAndTopic();
+            var contract = new ActivityResponseContractRepository.ResponseContract(
+                    "Which option is correct?", List.of("cardiac output"), "Option B", "B", "Feedback",
+                    List.of("A", "B"));
+            var useCase = new SubmitActivityResponseUseCase(
+                    () -> new AuthenticatedUser(fixture.userId()),
+                    context.getBean(StudyMissionRepository.class),
+                    context.getBean(StudentAttemptRepository.class),
+                    (activityId, artifactId, ownerId) -> Optional.of(contract),
+                    request -> {
+                        throw new AssertionError("Deterministic multiple-choice grading must not call AI");
+                    },
+                    engine(), new StudyMissionLearningStateAssembler(),
+                    context.getBean(PersistActivityResponse.class),
+                    Clock.fixed(BASE_TIME.plusSeconds(20), ZoneOffset.UTC), true);
+            var correctMission = insertMission(
+                    fixture, LearningActivityType.RETRIEVE, LearningActionType.RETRIEVE, "mcq-correct");
+            var incorrectMission = insertMission(
+                    fixture, LearningActivityType.RETRIEVE, LearningActionType.RETRIEVE, "mcq-incorrect");
+
+            var correct = useCase.execute(new SubmitActivityResponseUseCase.Command(
+                    correctMission.missionId(), correctMission.activityId(), null, null, "B"));
+            var incorrect = useCase.execute(new SubmitActivityResponseUseCase.Command(
+                    incorrectMission.missionId(), incorrectMission.activityId(), null, null, "A"));
+
+            assertThat(correct.attempt().deterministicResult()).isEqualTo("CORRECT");
+            assertThat(incorrect.attempt().deterministicResult()).isEqualTo("INCORRECT");
+            assertThat(count("student_attempts")).isEqualTo(2);
+            assertThat(count("evidence_events")).isEqualTo(2);
+            assertEvent("RETRIEVAL_ATTEMPT", "CORRECT", correctMission.activityId());
+            assertEvent("RETRIEVAL_ATTEMPT", "INCORRECT", incorrectMission.activityId());
+            assertThat(count("misconception_evidence")).isZero();
+            assertThat(count("reflection_evidence")).isZero();
         }
     }
 

@@ -2183,7 +2183,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Database
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Track weak conceptual patterns without permanent labels.
 - **Build:** Implement schemas and links to supporting events/mission.
 - **How it works:** Single ambiguous response defaults POSSIBLE.
@@ -2192,7 +2192,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Misconceptions remain traceable/contextual.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 18
-- **Evidence / link:** _To be recorded during implementation_
+- **Evidence / link:** Additive Flyway V27 migration creates the misconception and reflection evidence schemas with same-owner and same-topic supporting event references, same-owner reflection mission linkage, same-mission activity linkage, and restrictive deletion of referenced provenance. PostgreSQL integration tests cover the V26 upgrade and verify that correct and incorrect deterministic MCQ attempts leave both contextual evidence tables empty. Isolated backend clean verify and git diff check passed on November 30, 2026. Independent implementation review approved. Scoped independent security review passed.
 - **Notes / blockers:** _None_
 
 ## P8-05 — Implement misconception policy
