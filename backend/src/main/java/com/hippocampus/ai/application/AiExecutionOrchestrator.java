@@ -264,7 +264,7 @@ public final class AiExecutionOrchestrator {
                 originalRequest.evidencePackage(),
                 originalRequest.groundingMode(),
                 originalRequest.outputContract());
-        PromptContext repairPrompt = promptContextBuilder.build(repairRequest, tokenBudget);
+        PromptContext repairPrompt = promptContextBuilder.buildRepair(repairRequest, tokenBudget, originalPrompt);
         ProviderExecutionRequest providerRequest = providerRequest(repairRequest, repairPrompt, originalTarget);
 
         if (outcome.isCancelled()) {

@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.annotation.Value;
 
 import com.hippocampus.ai.application.AiExecutionOrchestrator;
 import com.hippocampus.ai.infrastructure.learning.AiResponseEvaluationAdapter;
@@ -20,7 +21,8 @@ public class AiLearningTaskConfiguration {
     @ConditionalOnMissingBean(ResponseEvaluationPort.class)
     ResponseEvaluationPort responseEvaluationPort(
             AiExecutionOrchestrator orchestrator,
-            AiTaskExecutionPolicy executionPolicy) {
-        return new AiResponseEvaluationAdapter(orchestrator, executionPolicy);
+            AiTaskExecutionPolicy executionPolicy,
+            @Value("${hippocampus.ai.response-evaluation.release-approved-prompt:}") String releaseApprovedPrompt) {
+        return new AiResponseEvaluationAdapter(orchestrator, executionPolicy, releaseApprovedPrompt);
     }
 }

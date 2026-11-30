@@ -25,6 +25,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
 
   const completed = activity.status === 'COMPLETED'
   const canContinue = completed
+    || activity.type === 'FEEDBACK' || activity.type === 'REFLECTION'
     || (activity.type === 'EXPLANATION' && activity.content !== null)
     || (activity.type === 'CONNECTION' && activity.content !== null && activity.content.question === null)
     || (props.confirmedSubmission && props.submission?.continuationAvailable === true)

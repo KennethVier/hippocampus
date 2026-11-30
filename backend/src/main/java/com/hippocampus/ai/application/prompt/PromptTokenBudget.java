@@ -2,6 +2,8 @@ package com.hippocampus.ai.application.prompt;
 
 public record PromptTokenBudget(int maxContextTokens, int reservedOutputTokens) {
 
+    public static final int V9_RESPONSE_EVALUATION_OUTPUT_TOKENS = 4_096;
+
     public PromptTokenBudget {
         if (reservedOutputTokens <= 0) {
             throw new IllegalArgumentException("reservedOutputTokens must be positive");

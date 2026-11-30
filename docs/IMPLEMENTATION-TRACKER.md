@@ -1982,19 +1982,37 @@ responsibilities remain outside P5-06.
 
 ## P7-09 — Implement response-evaluation task end-to-end
 
+- **Initial private MVP deferral — 2026-11-30:** The owner deferred automated AI free-text grading. P7-09 remains unfinished. Production V9 stays disabled. All nine cases passed the contract in the final collection. Case 03 (PARTIAL) is an unresolved semantic failure on missing-concept and feedback coverage despite passing the contract. Golden qualification has not passed. Preserve the existing implementation and restricted qualification evidence. The existing Definition of Done applies when the work resumes. See [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--initial-private-mvp-deferral).
+
+
+
+
+
+
+
+
 - **Workstream:** AI
 - **Priority:** Must
 - **Status:** Ready for Review
 - **Goal:** Provide formative feedback without false scoring.
-- **Build:** Evaluate student response against expected evidence, return correctness dimensions/missing reasoning/misconception candidate/feedback contract.
-- **How it works:** Learning Engine/progress later interprets; AI doesn't set mastery.
+- **Build:** Evaluate essential medical meaning against expected evidence with exactly CORRECT/INCORRECT new grades; preserve demonstrated concepts, missing knowledge, actual learner-demonstrated misconceptions, and medically correct feedback. Unassessability fails operationally without a grade or educational writes.
+- **How it works:** Application validates and aggregates; Learning Engine alone interprets evidence and selects progression. AI recommendations are advisory; feedback recognition is not partial scoring or mastery credit.
 - **Dependencies:** AI infra
-- **Tests / validation:** Correct/partial/alternative/wrong reasoning tests.
-- **Expected result:** Evaluation is nuanced and structured.
-- **Definition of Done:** Golden eval pass.
-- **Authority:** Documents 11,15
+- **Tests / validation:** Correct/equivalent, incomplete, wrong-mechanism/anatomy/causality, unsupported-claim, off-topic/injection, hesitant/unassessable, empty/malformed-output/repair, history-compatibility, progression, and version-specific activation regressions; required user/CI full validation and fresh complete V9/Golden v7 ADR-0011 qualification.
+- **Expected result:** Binary grades with nuanced structured evidence/feedback; failures cannot fabricate a grade or advance educational state.
+- **Definition of Done:** Updated authority and ADR-0012 accepted; binary implementation and focused/full validation evidence; fresh identity-bound V9/Golden v7 four-layer Golden PASS; demonstrated expected behavior; blocker-free external implementation review; independent security gate and applicable release acceptance; documented version-specific activation and tracker completion evidence. No historical qualification transfers.
+- **Authority:** Documents 06,10,11,12,15,19,25,27; ADR-0008, ADR-0010, ADR-0011, accepted ADR-0012 (2026-11-03). Document 12's V1 response-evaluation contract is historical; active V9 grading/feedback is binary with preserved concept evidence and separate operational unassessability.
+- **Binary-reset authority acceptance — 2026-11-03:** The product owner accepted [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) and the updated authority, including binary grading, history-only compatibility, V9 release protection, and qualification requirements, after reporting independent documentation review passed with no blocking findings. This resolves authority/ADR acceptance only; binary implementation, compatibility/activation tests, fresh complete V9/self-contained Golden v7 qualification, required validation, external implementation review, independent security review, and release acceptance remain outstanding. No V9 production activation, deployment, or task completion is authorized. P7-09 remains Ready for Review. The proposal-stage note below is historical and its pending-acceptance statements are superseded by this record; all historical qualification evidence remains unchanged.
+- **Binary-reset authority stage — 2026-11-03:** [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) is PROPOSED for product-owner acceptance against PR #228 / `b751a684f5a5b5c4609f2b940f0c2c90cfd1a717`. The approved binary direction replaces the earlier partial-credit product direction for new attempts only; earlier dispositions, V6 production-selection statements, V7/V8 candidates, Golden v1-v6 evidence, original 7 PASS / 2 FAIL human decisions, reports, and fingerprints below remain historical records, not current V9 release authorization. Historical `PARTIAL` must retain `WEAK` and unsuccessful-attempt semantics through history-only compatibility; unknown history fails explicitly. The proposed default-unset exact prompt-version release pin prevents V6 task-level approval from enabling V9 without fresh complete V9/self-contained Golden v7 qualification, required validation, external implementation review, independent security review, and applicable release acceptance. No application implementation, runtime change, qualification, or release approval is claimed by this documentation stage. Updated authority/ADR acceptance, binary implementation, compatibility/activation tests, and all qualification/review/release gates remain outstanding. P7-09 remains Ready for Review.
 - **Evidence / link:** Implemented production response-evaluation composition using ADR-0008 task-specific `RESPONSE_EVALUATION` execution options and the existing `INTERACTIVE_EVALUATION` priority, Provider Router, orchestrator, structured-output validation, diagnostics, request management, and bounded P7-09 response-evaluation adapter contract. The completed production graph supplies `ResponseEvaluationPort` and therefore `SubmitActivityResponseUseCase` when the required configured AI and persistence dependencies are available. Runtime configuration remains provider-neutral and evaluation-gated, and no Learning Engine authority, P7-05 submission authority, transaction boundary, or Phase 8 evidence persistence was changed. User reported the focused 71-test validation command passes after the two unrelated stale ADR-0007 fixtures were corrected; the changed fixture methods passed agent-run focused validation with 2 tests, 0 failures, and 0 errors.
-- **Notes / blockers:** Merged via PR #209 (merge SHA `311e7d1cc3cda60981f6f740f54629cd0f0a9eb3`). Implementation and focused user validation are complete. External implementation re-review and independent security review remain unrecorded; P7-09 is not Done.
+- **Notes / blockers:** Merged via PR #209 (merge SHA `311e7d1cc3cda60981f6f740f54629cd0f0a9eb3`). Implementation and focused user validation are complete. External implementation re-review and independent security review remain unrecorded; P7-09 is not Done. Accepted [ADR-0011](adr/ADR-0011-layered-p7-09-response-evaluation-qualification.md) records layered contract, curated regression, live-provider, and human semantic qualification; structural success alone does not grant semantic approval. [Anonymized human-evaluation reconciliation, 2026-10-09](testing/p7-09-human-evaluation-reconciliation-2026-10-09.md): first-year medical-student review received for nine exact Golden v5 outputs, 7 PASS / 2 FAIL. Cases 4 and 7 retain independent FAIL decisions as unresolved grading-policy disagreements despite rubric-allowed PARTIAL classifications; they are not confirmed Gemini classification defects. Plain-language feedback recommendation captured under existing learner-language requirements. Case 6's empty source-reference array is structurally permitted; citation completeness remains for independent review. Historical retained contract/curated/CI evidence is scoped in the record, not a new validation or review pass. Genuine independent adjudication/attestation, applicable release-owner acceptance and complete v5 qualification evidence remain outstanding; unresolved required-case FAILs prevent Golden PASS. Status, Definition of Done and general/security review gates are unchanged.
+
+- **Product-policy disposition / focused audit:** [2026-10-09 feedback-policy disposition](testing/p7-09-feedback-policy-disposition-2026-10-09.md) records the approved product-owner direction to retain PARTIAL for Cases 4 and 7, separately from the unchanged original 7 PASS / 2 FAIL human decisions. Frozen feedback corrects the actual gaps; clearer muscle-function explanations and optional bounded questions are improvement candidates, not confirmed grading defects. Existing feedback text can contain a focused question; advisory actions do not create activities or bypass Learning Engine sequencing. Independent adjudication/attestation, identity-bound complete Golden qualification, applicable release-owner acceptance and general/security gates remain outstanding. No production change or Golden PASS is asserted; P7-09 remains Ready for Review.
+- **V7 feedback candidate:** [2026-10-10 implementation handoff](testing/p7-09-v7-feedback-candidate-2026-10-10.md) records the separately approved feedback tuning as `RESPONSE_EVALUATION_V7`, pending new complete ADR-0011 qualification. User-supplied final local validation: focused V7 validation — 15 tests, 0 failures, 0 errors, BUILD SUCCESS; registry regression — 1 test, 0 failures, 0 errors, BUILD SUCCESS; final repository-root `node scripts/validation/validate.mjs backend` — `backend-clean-verify` PASS, `git-diff-check` PASS, overall VERDICT PASS. External implementation review passed without identified blocking code defects. Earlier restricted-environment Maven failures and initial local integration-test failures remain historical attempts, not the final validation outcome. V6 remains unchanged and selected by production; V7 is explicitly selectable only in the test qualification runner. No schema, aggregation, Learning Engine authority, routing approval, v5 resource or historical human decision changed; original 7 PASS / 2 FAIL judgments remain preserved. Independent human adjudication, V7 qualification, independent security review and release acceptance remain outstanding. P7-09 remains Ready for Review; no new Golden PASS or completion is asserted.
+
+- **V8 meaning/feedback candidate:** [2026-10-10 implementation handoff](testing/p7-09-v8-meaning-feedback-candidate-2026-10-10.md) records the approved `RESPONSE_EVALUATION_V8` candidate for demonstrated medical meaning and student-friendly causal feedback. V6/V7 prompt content is frozen; production and runner defaults remain V6. V8 requires explicit test-only selection and new identity-bound ADR-0011 qualification. Atomic schema, aggregation, repair behavior, source boundaries, Learning Engine authority, routing approval, historical Golden inputs/reports and original 7 PASS / 2 FAIL judgments are unchanged. Agent-run focused tests stopped before execution because the local Spring Boot parent POM is unavailable; user/CI validation is required. Independent code/security review, human semantic review/adjudication and release acceptance remain outstanding for V8. P7-09 stays Ready for Review; no qualification, Done or PR #228 merge approval is claimed.
+
+- **Golden v6 rubric reconciliation:** [2026-10-10 proportional partial-credit decision](testing/p7-09-golden-v6-partial-credit-2026-10-10.md) introduces Golden v6 from Golden v5. Case 5 permits PARTIAL for the independently demonstrated wrist-extensor paralysis component while forbidding CORRECT; the incorrect median-nerve attribution must remain explicit and be corrected in feedback. Historical Golden v5 resources, reports, and original reviewer evidence are preserved. The selected rubric version and relevant resource hashes produce a distinct qualification identity, so v5 evidence cannot qualify v6. Production response evaluation remains on `RESPONSE_EVALUATION_V6`; [the V8 meaning/feedback candidate](testing/p7-09-v8-meaning-feedback-candidate-2026-10-10.md) remains test-only. User-reported validation for this Golden v6 change: focused Maven 7 tests, 0 failures, 0 errors; `backend-clean-verify` PASS; `git-diff-check` PASS; overall validation PASS. Independent review still needs to resolve Case 3's possible overcrediting of radial-nerve identification and Case 4's duplicated missing concepts; neither is adjudicated here. The original human judgments, complete version-bound ADR-0011 qualification, independent human semantic review/adjudication, applicable release acceptance, and general/security review gates remain outstanding. No Golden PASS or Done is asserted; P7-09 remains Ready for Review.
 
 ## P7-10 — Implement concept-connection task
 
@@ -2092,6 +2110,19 @@ Critical 0 / High 0 / Medium 0.
 
 # Phase 8 — Learning Evidence + Review System
 
+**Initial private MVP dependency:** Use eligible, persisted P7-05 attempts from
+existing deterministically graded activities. P7-09 is outside this milestone.
+
+**Minimum follow-up before pilot validation:** Verify that the deterministic
+submission use case and endpoint are available with AI grading disabled.
+Decouple their bean wiring from the evaluator only if the pilot configuration
+otherwise removes them. Restrict the existing activity selection and submission
+paths to contracts with a valid deterministic grading key. Reject unsupported
+contracts server-side before evaluator calls or educational writes. Verify
+end-to-end mission completion and evidence provenance, including ownership and
+retries. Use existing Learning Engine sequencing and persistence transactions.
+
+
 **Primary goal:** Attempts become traceable evidence and drive future review/learning across sessions.
 
 **Milestone:** M4 — Adaptive Hippocampus
@@ -2103,7 +2134,7 @@ Critical 0 / High 0 / Medium 0.
 
 - **Workstream:** Database
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Persist traceable longitudinal learning evidence.
 - **Build:** Implement evidence_events and learning_evidence summary tables by user/topic/concept/dimension/state.
 - **How it works:** Summary is recomputable from events.
@@ -2111,15 +2142,15 @@ Critical 0 / High 0 / Medium 0.
 - **Tests / validation:** Migration/FK tests.
 - **Expected result:** Evidence has event provenance.
 - **Definition of Done:** Tests pass.
-- **Authority:** Documents 18
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Authority:** Documents 18; accepted [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--deterministic-private-mvp-path); historical [ADR-0014](adr/ADR-0014-isolated-pre-gate-phase-8-development.md) and [ADR-0016](adr/ADR-0016-bounded-pre-gate-p8-03-attempt-evidence-transaction.md) (merge restrictions superseded for P8-01–P8-03).
+- **Evidence / link:** Reconciled from PR #223 under the 2026-11-30 deterministic private MVP amendment to ADR-0012. Added Flyway `V25__create_learning_evidence_schema.sql` (`evidence_events` and `learning_evidence` tables, `ON DELETE RESTRICT` foreign keys to `users`, `topics`, composite `(subtopic_id, topic_id)`, `student_attempts`, and `learning_activities`, approved dimension/state/non-negative-count `CHECK` constraints, `supporting_event_count` default `0`, and lookup indexes) and `V26__enforce_learning_evidence_projection_identity.sql` (`uq_learning_evidence_projection_key` `UNIQUE NULLS NOT DISTINCT (user_id, topic_id, subtopic_id, concept_key, evidence_dimension)`). Focused PostgreSQL/Testcontainers validation (`FlywayMigrationApplicationTests`): 9 tests run, 0 failures, 0 errors, 0 skipped — verifying V1–V26 migration from zero, idempotent restart, exact schema/FK/index/check contracts, and PostgreSQL constraint enforcement. Scope/architecture/security assessment: Flyway-owned relational schema only; cross-user and cross-topic subtopic integrity enforced at DB level; no undocumented architectural deviation, no new dependency/infrastructure, no V9 activation. Definition of Done assessment: migration, FK/constraint behavior, and local validation satisfy Ready-for-Review criteria; external implementation review, independent security review, published PR CI, and merge remain required before Done.
+- **Notes / blockers:** The project owner reported that final implementation and scoped security reviews passed. CI checks on the published PR head and merge remain pending. Historical ADR-0014 branch-only/P7-09-qualification merge restrictions are superseded by the 2026-11-30 ADR-0012 amendment; task is not Done.
 
 ## P8-02 — Implement EvidenceProjector
 
 - **Workstream:** Domain
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Convert validated attempts to broad evidence states.
 - **Build:** Deterministically aggregate events into STRONG/DEVELOPING/WEAK/INSUFFICIENT per dimension using approved rules.
 - **How it works:** No LLM sets final state.
@@ -2127,15 +2158,15 @@ Critical 0 / High 0 / Medium 0.
 - **Tests / validation:** Table-driven projection tests.
 - **Expected result:** Same events always yield same evidence.
 - **Definition of Done:** Suite passes.
-- **Authority:** Documents 11,18
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Authority:** Documents 11,18; accepted [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--deterministic-private-mvp-path); historical [ADR-0015](adr/ADR-0015-bounded-pre-gate-p8-02-evidence-projection.md) (merge restrictions superseded for P8-01–P8-03).
+- **Evidence / link:** Reconciled from PR #224 under the 2026-11-30 deterministic private MVP amendment to ADR-0012. Implemented pure `progress.domain` types (`EvidenceProjector`, `EvidenceDimension`, `EvidenceState`, `EvidenceOutcome`, `EvidenceObservation`, `LearningEvidenceProjection`, `EvidenceEvent`, `EvidenceEventType`, `EvidenceProjectionKey`, `LearningEvidence`) with deterministic `(occurredAt ASC, eventId ASC)` ordering, rejection of null inputs, duplicate `eventId`s, and mismatched dimensions, complete `supportingEventCount`/`lastObservedAt` provenance, and approved recent-observation rules (`INSUFFICIENT_EVIDENCE`, `WEAK`, `DEVELOPING`, `STRONG`). Focused validation (`EvidenceProjectorTests`): 67 tests run, 0 failures, 0 errors, 0 skipped — covering all six approved dimensions, shuffled-input determinism, equal-timestamp tie-breaking, full-history supporting metadata, invalid-input rejection, and exact enum contracts. Scope/architecture/security assessment: pure domain logic with no framework, persistence, API, logging, or LLM dependencies; no undocumented architectural deviation. Definition of Done assessment: domain implementation and table-driven suite pass for Ready-for-Review; external implementation review, independent security review, published PR CI, and merge remain required before Done.
+- **Notes / blockers:** The project owner reported that final implementation and scoped security reviews passed. CI checks on the published PR head and merge remain pending. Historical ADR-0015 branch-only/P7-09-qualification merge restrictions are superseded by the 2026-11-30 ADR-0012 amendment; task is not Done.
 
 ## P8-03 — Integrate attempt→evidence transaction
 
 - **Workstream:** Application
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Make validated activity affect future learning.
 - **Build:** After validated evaluation, create EvidenceEvent and update projection in short transaction with mission state.
 - **How it works:** Invalid AI evaluation produces no evidence.
@@ -2143,9 +2174,10 @@ Critical 0 / High 0 / Medium 0.
 - **Tests / validation:** Rollback/invalid-eval tests.
 - **Expected result:** Evidence updates only from legitimate activity.
 - **Definition of Done:** Tests pass.
-- **Authority:** Documents 18,19
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Authority:** Documents 18,19; accepted [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--deterministic-private-mvp-path); historical [ADR-0016](adr/ADR-0016-bounded-pre-gate-p8-03-attempt-evidence-transaction.md) (merge restrictions superseded for P8-01–P8-03).
+- **Evidence / link:** Reconciled from PR #225 under the 2026-11-30 deterministic private MVP amendment to ADR-0012. Integrated `EvidenceEventRepository` (`JdbcEvidenceEventRepository`), `LearningEvidenceRepository` (`JdbcLearningEvidenceRepository`), and `EvidenceProjector` into `PersistActivityResponse`'s short `@Transactional` write boundary (outside AI/network calls) and wired beans in `StudyMissionApplicationConfiguration`. Validated submissions atomically persist `StudentAttempt`, immutable `EvidenceEvent` (with owner/topic/subtopic/concept consistency enforced in SQL), locked natural-key `LearningEvidence` recomputation (`INSERT ... ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE`), and mission/activity transition. Deterministic pilot grading in `SubmitActivityResponseUseCase` compares exact option IDs (`contract.correctOption().equals(answer)`) so whitespace-alias distractors cannot receive `CORRECT` or positive evidence. Focused validation: `ActivityResponseEvidencePersistenceIntegrationTests` (7 tests, 0 failures/errors/skips — covering all P8-03 dimension mappings, invalid-AI zero-write behavior, forced projection rollback across the Spring transaction boundary, foreign-attempt ownership fail-closed, nullable natural-key single-row locking, and the two PostgreSQL regressions restored from PR #225 commit `b4e80fe9`). `blankConceptKeysUseObjectiveTextForBothEventAndProjectionIdentity` verifies that empty and whitespace-only concept keys fall back to objective text for both event and projection identity. `simultaneousMissionsUpdateOneProjectionWithoutLosingAnEvent` verifies that simultaneous missions retain both events and update one projection. `SubmitActivityResponseUseCaseTests` (18 tests, 0 failures/errors/skips — including deterministic pilot mission progression and the whitespace-alias distractor regression proving `INCORRECT` grade, `EvidenceOutcome.INCORRECT`, and `EvidenceState.INSUFFICIENT_EVIDENCE`). Scope/architecture/security assessment: preserves modular-monolith boundaries (`api -> application -> domain/ports <- infrastructure`), fails closed on invalid AI/unowned attempts/unsupported pilot payloads, keeps AI free-text grading deferred and production V9 disabled, and introduces no new external infrastructure. Definition of Done assessment: transactional attempt-to-evidence integration and focused unit/PostgreSQL rollback/invalid-eval tests pass for Ready-for-Review; external implementation review, independent security review, published PR CI, and merge remain required before Done.
+- **Correction validation (2026-11-30):** Focused Maven run passed all 25 tests (7 PostgreSQL integration and 18 unit tests), with zero failures, errors, or skips. Full offline validation (`node scripts/validation/validate.mjs all`) passed. Backend clean verify reported 2,378 tests with zero failures or errors and 11 skips. Frontend lint, typecheck, all 256 tests, build, and `git diff --check` passed.
+- **Notes / blockers:** The project owner reported that final implementation and scoped security reviews passed. CI checks on the published PR head and merge remain pending. Historical ADR-0016 branch-only/P7-09-qualification merge restrictions are superseded by the 2026-11-30 ADR-0012 amendment; task is not Done.
 
 ## P8-04 — Create misconception_evidence/reflection_evidence
 
@@ -3050,3 +3082,8 @@ If implementation reveals a significant decision not already resolved by the Sou
 4. Create an ADR if required.
 5. Patch affected Source-of-Truth documents if the accepted decision changes them.
 6. Resume the task only after the decision is resolved.
+
+
+## Private MVP decision — 2026-11-30
+
+The owner approved the stage-preserving deterministic MCQ path and reconciliation of P8-01 through P8-03 from PRs #223–225 after mission demonstration. Prior P7-09-dependent merge restrictions are superseded. Current implementation, validation and review status must be tracked separately.

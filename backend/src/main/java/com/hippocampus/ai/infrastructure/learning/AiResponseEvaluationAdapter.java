@@ -7,6 +7,7 @@ import java.util.Set;
 
 import com.hippocampus.ai.application.AiExecutionOrchestrator;
 import com.hippocampus.ai.application.prompt.PromptId;
+import com.hippocampus.ai.application.prompt.PromptTokenBudget;
 import com.hippocampus.ai.application.request.AiRequestPriority;
 import com.hippocampus.ai.domain.AiOutputContract;
 import com.hippocampus.ai.domain.AiTaskRequest;
@@ -37,21 +38,33 @@ public final class AiResponseEvaluationAdapter implements ResponseEvaluationPort
 
     private final AiExecutionOrchestrator orchestrator;
     private final AiTaskExecutionPolicy executionPolicy;
+    private final String releaseApprovedPrompt;
 
     public AiResponseEvaluationAdapter(
             AiExecutionOrchestrator orchestrator,
             AiTaskExecutionPolicy executionPolicy) {
+        this(orchestrator, executionPolicy, null);
+    }
+
+    public AiResponseEvaluationAdapter(
+            AiExecutionOrchestrator orchestrator,
+            AiTaskExecutionPolicy executionPolicy,
+            String releaseApprovedPrompt) {
         this.orchestrator = Objects.requireNonNull(orchestrator, "orchestrator must not be null");
         this.executionPolicy = Objects.requireNonNull(
                 executionPolicy, "executionPolicy must not be null");
+        this.releaseApprovedPrompt = releaseApprovedPrompt;
     }
 
     @Override
     public Result evaluate(Request request) {
         Objects.requireNonNull(request, "request must not be null");
+        if (!PromptId.RESPONSE_EVALUATION_V9.name().equals(releaseApprovedPrompt)) {
+            throw new IllegalStateException("Response evaluation prompt is not release-approved");
+        }
         AiTaskRequest<ResponseEvaluationInput> aiRequest = new AiTaskRequest<>(
                 AiTaskType.RESPONSE_EVALUATION,
-                PromptId.RESPONSE_EVALUATION_V6.name(),
+                PromptId.RESPONSE_EVALUATION_V9.name(),
                 new LearnerContext(
                         "RESPONSE_EVALUATION", "CURRENT_ACTIVITY", "MAINTAIN", Map.of(), List.of()),
                 new ResponseEvaluationInput(
@@ -68,7 +81,8 @@ public final class AiResponseEvaluationAdapter implements ResponseEvaluationPort
         ValidatedAiResult<?> validated = orchestrator.execute(
                         aiRequest,
                         AiRequestPriority.INTERACTIVE_EVALUATION,
-                        executionOptions.tokenBudget(),
+                        new PromptTokenBudget(executionOptions.tokenBudget().maxContextTokens(),
+                                PromptTokenBudget.V9_RESPONSE_EVALUATION_OUTPUT_TOKENS),
                         executionOptions.routingCandidates(),
                         executionOptions.routingPreference())
                 .join();

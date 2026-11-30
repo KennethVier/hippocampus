@@ -4,7 +4,7 @@ Audience: AI, backend, architecture, QA, product, security, and
 Authors: Project Hippocampus Team
 Created: 2026-08-23
 Document ID: 12
-Last Updated: 2026-10-04
+Last Updated: 2026-11-03
 Owner: Project Hippocampus Team
 Prerequisites:
 - 00 - Project Vision
@@ -33,7 +33,7 @@ Scope: Prompt hierarchy, task prompt families, source and learner
   observability, and finalized v1 baseline templates.
 Status: Final
 Title: Prompt Engineering Strategy
-Version: 1.0.3
+Version: 1.0.5
 ---
 
 # 12 - Prompt Engineering Strategy
@@ -634,6 +634,40 @@ For non-MCQ activities, options must be empty and correctOption must be null.
 
 # 17. P-03 --- Response Evaluation Template v1
 
+The V1 template below is frozen historical content, not the new production
+grading contract. Its `PARTIAL` and `UNCERTAIN` evaluation values are retained
+only to preserve history; they do not define the V9 student-answer grades.
+
+## V9 binary response-evaluation policy
+
+The accepted binary direction in
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) targets
+`RESPONSE_EVALUATION_V9` with exactly two student-answer grades: `CORRECT` when
+all essential requirements are demonstrated through medically valid meaning,
+including valid equivalent wording, and `INCORRECT` when an essential requirement
+is missing or materially wrong, even if other knowledge is demonstrated.
+
+Preserve demonstrated concepts, missing concepts, and actual learner-demonstrated
+misconceptions separately. Acknowledge valid knowledge in natural corrective
+feedback, explain the specific omissions/errors, and teach the correct concept.
+This recognition is not partial scoring, mastery credit, or permission to progress.
+The application owns validated aggregation; the Learning Engine owns educational
+decisions and AI recommendations remain advisory.
+
+Unassessability is a separate operational failure, never a third grade or a
+fabricated `INCORRECT`. It must not create a StudentAttempt, finish an activity,
+update learning evidence, or advance a mission. Existing validation, source
+authorization, and prompt-injection controls remain mandatory.
+
+ADR-0012 and the updated authority were ACCEPTED on 2026-11-03.
+Production activation still requires its default-disabled exact
+prompt-version release safeguard, fresh V9/self-contained Golden v7 qualification
+under ADR-0011, and existing release gates. Preserve frozen V1-V8 prompt content,
+Golden v1-v6 resources, historical human decisions, reports, and qualification
+fingerprints. This policy clarification does not implement or activate V9.
+
+## Historical V1 template (unchanged)
+
 ``` text
 PROMPT ID: RESPONSE_EVALUATION_V1
 
@@ -1082,8 +1116,9 @@ Preferred instruction:
 Task-specific behavior:
 
 -   Correct feedback → brief
--   Partial feedback → identify missing link + correction
--   Incorrect feedback → targeted explanation + next reasoning step
+-   Incorrect feedback → acknowledge defensible demonstrated knowledge, explain
+    essential omissions/errors, and provide a targeted correction and next
+    reasoning step without a partial grade
 -   New explanation → enough detail to establish mechanism
 -   Scenario → only information necessary to reason
 -   Reflection interpretation → very short
@@ -1107,15 +1142,20 @@ Also poor:
 Preferred:
 
 ``` text
-Partially correct.
+Incorrect.
 
 You correctly linked wrist drop to the radial nerve. The missing step is
 that the radial nerve arises from the posterior cord, which explains why
 a posterior-cord injury can impair wrist extension.
 
-Retry using:
+To connect the mechanism:
 posterior cord → radial nerve → wrist extensors.
 ```
+
+This example assumes the posterior-cord relationship is an essential requirement
+of the activity. The response is `INCORRECT` because that requirement is missing;
+its valid knowledge is still acknowledged. Feedback should read naturally and
+must not imply partial scoring or independently select a retry/progression.
 
 Token efficiency must remove redundancy, not educational value.
 
@@ -1701,6 +1741,14 @@ It should cover:
 ------------------------------------------------------------------------
 
 # 47. Revision History
+
+- **1.0.5 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
+- **1.0.4 — 2026-11-03 — Project Hippocampus Team:** Marked response-evaluation
+  V1 as frozen history and reconciled active binary V9 feedback guidance with
+  proposed ADR-0012; preserved historical prompts/evidence and release gates.
 
   --------------------------------------------------------------------------
   Version           Date              Author            Changes

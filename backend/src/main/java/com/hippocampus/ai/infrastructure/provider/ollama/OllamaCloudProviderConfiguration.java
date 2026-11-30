@@ -2,6 +2,7 @@ package com.hippocampus.ai.infrastructure.provider.ollama;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -18,9 +19,10 @@ import com.hippocampus.ai.application.provider.AiProviderAdapter;
 public class OllamaCloudProviderConfiguration {
 
     @Bean
-    RestClient ollamaCloudRestClient(RestClient.Builder builder, OllamaCloudProviderProperties properties) {
+    RestClient ollamaCloudRestClient(
+            ObjectProvider<RestClient.Builder> builders, OllamaCloudProviderProperties properties) {
         properties.validateEnabledConfiguration();
-        return builder
+        return builders.getIfAvailable(RestClient::builder)
                 .baseUrl(properties.normalizedBaseUrl())
                 .defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.getApiKey())
                 .build();

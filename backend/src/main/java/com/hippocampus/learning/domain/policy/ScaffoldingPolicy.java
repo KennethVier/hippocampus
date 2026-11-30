@@ -6,7 +6,7 @@ import static com.hippocampus.learning.domain.LearningRationaleCodes.SCAFFOLD_RE
 import static com.hippocampus.learning.domain.LearningRationaleCodes.SCAFFOLD_RETRY;
 import static com.hippocampus.learning.domain.LearningRationaleCodes.SCAFFOLD_SIMPLER_EXPLANATION;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.LearningActionType;
 import com.hippocampus.learning.domain.LearningActivityIntent;
 import com.hippocampus.learning.domain.LearningDifficulty;
@@ -28,13 +28,13 @@ public final class ScaffoldingPolicy {
 
     public Optional<NextLearningAction> select(LearningState state) {
         List<RecentLearningActivity> history = PolicyHistory.recentForConcept(state);
-        if (history.isEmpty() || history.getFirst().attemptOutcome() == AttemptOutcome.CORRECT) {
+        if (history.isEmpty() || history.getFirst().attemptOutcome() == RecordedAttemptOutcome.CORRECT) {
             return Optional.empty();
         }
         int unsuccessfulAttempts = 0;
         LearningDifficulty difficulty = LearningDifficulty.FOUNDATIONAL;
         for (RecentLearningActivity activity : history) {
-            if (activity.attemptOutcome() == AttemptOutcome.CORRECT) {
+            if (activity.attemptOutcome() == RecordedAttemptOutcome.CORRECT) {
                 break;
             }
             if (activity.isUnsuccessfulAttempt()) {

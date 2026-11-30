@@ -4,7 +4,7 @@ import static com.hippocampus.learning.domain.LearningRationaleCodes.APPLICATION
 import static com.hippocampus.learning.domain.LearningRationaleCodes.APPLICATION_SUFFICIENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.ApplicationActivityLevel;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
@@ -56,7 +56,7 @@ class ApplicationPolicyTests {
     @Test
     void doesNotOscillateAfterOneFailureAndReducesDifficultyAfterConfiguredRepeatedFailures() {
         RecentLearningActivity failure = PolicyTestFixtures.activity(
-                LearningActionType.APPLY, LearningDifficulty.APPLIED, AttemptOutcome.INCORRECT);
+                LearningActionType.APPLY, LearningDifficulty.APPLIED, RecordedAttemptOutcome.INCORRECT);
         Map<EvidenceDimension, EvidenceStrength> evidence = Map.of(
                 EvidenceDimension.UNDERSTANDING, EvidenceStrength.STRONG,
                 EvidenceDimension.RECALL, EvidenceStrength.STRONG,
@@ -77,7 +77,7 @@ class ApplicationPolicyTests {
     @Test
     void selectsGuidedApplicationForIntermediateDifficulty() {
         RecentLearningActivity failure = PolicyTestFixtures.activity(
-                LearningActionType.APPLY, LearningDifficulty.INTERMEDIATE, AttemptOutcome.INCORRECT);
+                LearningActionType.APPLY, LearningDifficulty.INTERMEDIATE, RecordedAttemptOutcome.INCORRECT);
 
         var action = policy.select(state(Map.of(
                 EvidenceDimension.UNDERSTANDING, EvidenceStrength.STRONG,

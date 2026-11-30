@@ -40,6 +40,15 @@ public final class JacksonGeneratedActivityContentDecoder
             throw new IllegalArgumentException("validated generated activity payload is missing");
         }
         try {
+            if ((activityType == LearningActivityType.CONNECT || activityType == LearningActivityType.APPLY)
+                    && "QUESTION".equals(artifactType) && "QUESTION_GENERATION".equals(taskType)
+                    && "QUESTION_GENERATION_V2".equals(promptId) && "2".equals(promptVersion)) {
+                QuestionGenerationResult value = objectMapper.readValue(contentPayload, QuestionGenerationResult.class);
+                if (value.activityType() != com.hippocampus.ai.domain.ActivityType.MCQ) {
+                    throw new IllegalArgumentException("stage requires a multiple-choice question");
+                }
+                return retrieval(value);
+            }
             return switch (activityType) {
                 case UNDERSTAND -> {
                     requireContract(artifactType, taskType, "EXPLANATION", "EXPLANATION");
@@ -52,10 +61,7 @@ public final class JacksonGeneratedActivityContentDecoder
                     requireContract(artifactType, taskType, "QUESTION", "QUESTION_GENERATION");
                     QuestionGenerationResult value = objectMapper.readValue(
                             contentPayload, QuestionGenerationResult.class);
-                    yield new Retrieval(
-                            value.activityType().name(), value.concept(), value.question(),
-                            value.options().stream().map(option -> new Option(option.id(), option.text())).toList(),
-                            value.difficulty().name(), value.limitations());
+                    yield retrieval(value);
                 }
                 case CONNECT -> {
                     requireContract(artifactType, taskType, "CONCEPT_CONNECTION", "CONCEPT_CONNECTION");
@@ -93,6 +99,12 @@ public final class JacksonGeneratedActivityContentDecoder
         } catch (JacksonException invalidPayload) {
             throw new IllegalArgumentException("validated generated activity payload is malformed", invalidPayload);
         }
+    }
+
+    private static Retrieval retrieval(QuestionGenerationResult value) {
+        return new Retrieval(value.activityType().name(), value.concept(), value.question(),
+                value.options().stream().map(option -> new Option(option.id(), option.text())).toList(),
+                value.difficulty().name(), value.limitations());
     }
 
     private static void requireContract(

@@ -43,12 +43,26 @@ public final class PromptContextBuilder {
     }
 
     public PromptContext build(AiTaskRequest<?> request, PromptTokenBudget budget) {
+        return build(request, budget, null);
+    }
+
+    public PromptContext buildRepair(AiTaskRequest<StructuredOutputRepairInput> request,
+            PromptTokenBudget budget, PromptContext originalPrompt) {
+        Objects.requireNonNull(originalPrompt, "originalPrompt must not be null");
+        if (request.taskType() != AiTaskType.STRUCTURED_OUTPUT_REPAIR
+                || !originalPrompt.taskPromptId().name().equals(request.taskContext().originalTaskPromptVersion())) {
+            throw new IllegalArgumentException("Repair context does not match the original prompt");
+        }
+        return build(request, budget, originalPrompt);
+    }
+
+    private PromptContext build(AiTaskRequest<?> request, PromptTokenBudget budget, PromptContext originalPrompt) {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(budget, "budget must not be null");
 
         PromptTemplate systemTemplate = registry.resolveSystemPolicy();
         PromptTemplate taskTemplate = registry.resolveTask(request);
-        BuildState state = mandatoryState(request, taskTemplate);
+        BuildState state = mandatoryState(request, taskTemplate, originalPrompt);
         RenderedPrompt rendered = render(systemTemplate.content(), taskTemplate.content(), state.variables());
         int inputTokens = countInputTokens(rendered);
         if (inputTokens > budget.maxInputTokens()) {
@@ -64,7 +78,9 @@ public final class PromptContextBuilder {
             inputTokens = countInputTokens(rendered);
         }
 
-        validateStudentBoundary(request.taskType(), rendered.taskPrompt());
+        AiTaskType boundaryTask = usesOriginalEvaluationContext(originalPrompt)
+                ? AiTaskType.RESPONSE_EVALUATION : request.taskType();
+        validateStudentBoundary(boundaryTask, rendered.taskPrompt());
         if (inputTokens + budget.reservedOutputTokens() > budget.maxContextTokens()) {
             throw budgetFailure("rendered prompt context", inputTokens, budget);
         }
@@ -78,15 +94,23 @@ public final class PromptContextBuilder {
                 state.includedSources());
     }
 
-    private BuildState mandatoryState(AiTaskRequest<?> request, PromptTemplate taskTemplate) {
+    private BuildState mandatoryState(AiTaskRequest<?> request, PromptTemplate taskTemplate,
+            PromptContext originalPrompt) {
         if (request.taskType() == AiTaskType.STRUCTURED_OUTPUT_REPAIR) {
             StructuredOutputRepairInput input = (StructuredOutputRepairInput) request.taskContext();
+            String repairRules = registry.resolveRepairRules(request.outputContract(), input.originalTaskPromptVersion());
+            List<PromptContext.IncludedSource> sources = List.of();
+            if (usesOriginalEvaluationContext(originalPrompt)) {
+                repairRules += "\nORIGINAL_EVALUATION_CONTEXT:\n" + originalPrompt.taskPrompt();
+                sources = originalPrompt.includedSources();
+            }
             return new BuildState(
                     Map.of(
                             "schema", registry.resolveRepairSchema(
                                     request.outputContract(), input.originalTaskPromptVersion()),
+                            "repairRules", repairRules,
                             "previousResponse", jsonString(input.previousResponse())),
-                    List.of(),
+                    sources,
                     0,
                     0,
                     0);
@@ -111,6 +135,10 @@ public final class PromptContextBuilder {
             case STRUCTURED_OUTPUT_REPAIR -> throw new IllegalStateException("handled above");
         }
         return new BuildState(Map.copyOf(variables), List.of(), 0, 0, 0);
+    }
+
+    private static boolean usesOriginalEvaluationContext(PromptContext originalPrompt) {
+        return originalPrompt != null && originalPrompt.taskPromptId() == PromptId.RESPONSE_EVALUATION_V9;
     }
 
     private BuildState addRankedSources(

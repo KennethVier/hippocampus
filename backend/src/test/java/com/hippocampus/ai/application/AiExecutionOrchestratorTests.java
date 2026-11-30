@@ -661,7 +661,7 @@ class AiExecutionOrchestratorTests {
 
             assertThat(result.result()).isInstanceOf(ResponseEvaluationResult.class);
             assertThat(((ResponseEvaluationResult) result.result()).evaluation())
-                    .isEqualTo(com.hippocampus.ai.domain.Evaluation.PARTIAL);
+                    .isEqualTo(com.hippocampus.ai.domain.Evaluation.INCORRECT);
             assertThat(harness.adapter.requests).hasSize(2);
             String repairPrompt = harness.adapter.requests.get(1).promptContext().taskPrompt();
             assertThat(repairPrompt)
@@ -681,7 +681,7 @@ class AiExecutionOrchestratorTests {
             assertThat(((ResponseEvaluationResult) result.result()).sourceReferences())
                     .containsExactly(CHUNK_ID.toString());
             assertThat(harness.adapter.requests.getFirst().promptContext().taskPrompt())
-                    .contains("GROUNDING_MODE:\nSTRICT_SOURCE", "For STRICT_SOURCE:");
+                    .contains("GROUNDING_MODE:\nSTRICT_SOURCE", "For STRICT_SOURCE use only supplied source evidence.");
         }
     }
 
@@ -848,7 +848,7 @@ class AiExecutionOrchestratorTests {
                 : GroundingMode.STRICT_SOURCE;
         return new AiTaskRequest<>(
                 AiTaskType.RESPONSE_EVALUATION,
-                PromptId.RESPONSE_EVALUATION_V6.name(),
+                PromptId.RESPONSE_EVALUATION_V9.name(),
                 learnerContext(),
                 new ResponseEvaluationInput(
                         "Why does AV nodal delay support filling?",
@@ -873,7 +873,7 @@ class AiExecutionOrchestratorTests {
                       "expectedConceptIndex": 0,
                       "expectedConcept": "AV nodal delay permits ventricular filling",
                       "studentClaims": ["The AV node delays conduction"],
-                      "status": "PARTIAL",
+                      "fullySupported": false,
                       "supportedComponents": ["The AV node delays conduction"],
                       "missingComponents": ["The link to ventricular filling is missing"],
                       "demonstratedMisconceptions": []

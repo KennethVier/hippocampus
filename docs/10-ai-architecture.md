@@ -4,7 +4,7 @@ Audience: Product, AI, backend, architecture, DevOps, QA, security, and
 Authors: Project Hippocampus Team
 Created: 2026-08-23
 Document ID: 10
-Last Updated: 2026-08-24
+Last Updated: 2026-11-03
 Owner: Project Hippocampus Team
 Prerequisites:
 - README
@@ -36,7 +36,7 @@ Scope: AI responsibilities, application-vs-AI boundaries, dual-provider
   boundaries, cost strategy, and scale-up path.
 Status: Final
 Title: AI Architecture
-Version: 1.1.1
+Version: 1.1.3
 ---
 
 # 10 - AI Architecture
@@ -477,6 +477,30 @@ Recommended Learning Action
 
 The AI does not directly persist mastery.
 
+### Binary response-evaluation reset (2026-11-03)
+
+New graded outcomes are `CORRECT` and `INCORRECT` only. Correctness requires
+all essential requirements to be demonstrated through medically valid meaning;
+valid equivalents are accepted, but material anatomy, mechanism, or causal
+errors and essential omissions are not overlooked. Preserve demonstrated
+concepts, missing knowledge, and actual learner-demonstrated misconceptions.
+Feedback recognition is not partial scoring or mastery credit.
+
+The application validates structured concept judgments and derives the binary
+grade. Unassessability is a separate non-graded operational failure, with no
+attempt, activity completion, evidence update, or progression. AI recommendations
+remain advisory to the Learning Engine.
+
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) and the updated
+authority were ACCEPTED on 2026-11-03. The accepted policy targets
+`RESPONSE_EVALUATION_V9` / self-contained Golden v7 with fresh ADR-0011
+qualification. Existing task-level routing approval cannot authorize V9: a
+default-unset, exact prompt-version release pin must block production invocation
+until explicitly release-approved. ADR-0008 eligibility and the Provider Router
+remain unchanged; no historical-prompt fallback bypasses the pin. Production
+activation/deployment and completion remain gated by fresh evidence and existing
+release requirements. No runtime configuration is changed by this document.
+
 ------------------------------------------------------------------------
 
 ## AI-04 --- Concept Connection Task
@@ -733,9 +757,9 @@ Example response evaluation:
 
 ``` json
 {
-  "correctness": "PARTIAL",
-  "identifiedConcepts": [],
-  "missingConcepts": [],
+  "correctness": "INCORRECT",
+  "identifiedConcepts": ["wrist-extensor denervation"],
+  "missingConcepts": ["loss of wrist extension produces wrist drop"],
   "misconceptions": [],
   "feedback": "...",
   "recommendedAction": "TARGETED_EXPLANATION"
@@ -1673,6 +1697,14 @@ provider-reported usage remains authoritative for diagnostics and evaluation.
 ------------------------------------------------------------------------
 
 # 44. Revision History
+
+- **1.1.3 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
+- **1.1.2 — 2026-11-03 — Project Hippocampus Team:** Recorded binary evaluation,
+  non-graded unassessability, and proposed ADR-0012 version-specific release
+  protection; application implementation and activation remain gated.
 
   ------------------------------------------------------------------------
   Version          Date             Author           Changes

@@ -1,6 +1,6 @@
 package com.hippocampus.learning.domain.policy;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
 import com.hippocampus.learning.domain.LearningActionConstraints;
@@ -77,14 +77,14 @@ final class PolicyTestFixtures {
     static RecentLearningActivity activity(
             LearningActionType type,
             LearningDifficulty difficulty,
-            AttemptOutcome outcome) {
+            RecordedAttemptOutcome outcome) {
         return activity(type, difficulty, outcome, null, null, LearningActivityIntent.STANDARD, false);
     }
 
     static RecentLearningActivity activity(
             LearningActionType type,
             LearningDifficulty difficulty,
-            AttemptOutcome outcome,
+            RecordedAttemptOutcome outcome,
             String questionIntent,
             String templateSignature,
             LearningActivityIntent repetitionIntent,
@@ -97,7 +97,7 @@ final class PolicyTestFixtures {
             UUID learningActivityId,
             LearningActionType type,
             LearningDifficulty difficulty,
-            AttemptOutcome outcome,
+            RecordedAttemptOutcome outcome,
             String questionIntent,
             String templateSignature,
             LearningActivityIntent repetitionIntent,

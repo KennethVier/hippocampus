@@ -12,7 +12,7 @@ import static com.hippocampus.learning.domain.LearningRationaleCodes.VISUAL_UNAV
 import static com.hippocampus.learning.domain.LearningRationaleCodes.VISUAL_UNRELIABLE;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.ApplicationActivityLevel;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
@@ -272,7 +272,7 @@ class LearningEngineScenarioTests {
     @ParameterizedTest(name = "[{index}] outcome={0}, consecutive failures={1} -> {2}")
     @MethodSource("repeatedDifficultyScenarios")
     void escalatesSupportAcrossRepeatedDifficultyHistory(
-            AttemptOutcome outcome,
+            RecordedAttemptOutcome outcome,
             int failureCount,
             LearningActionType expectedAction) {
         LearningState state = state(
@@ -299,7 +299,7 @@ class LearningEngineScenarioTests {
                 LearningActionType.UNDERSTAND,
                 LearningActionType.PREREQUISITE_SUPPORT,
                 LearningActionType.RETRY);
-        return Stream.of(AttemptOutcome.PARTIAL, AttemptOutcome.INCORRECT)
+        return Stream.of(RecordedAttemptOutcome.LEGACY_PARTIAL, RecordedAttemptOutcome.INCORRECT)
                 .flatMap(outcome -> Stream.iterate(1, count -> count + 1)
                         .limit(progression.size())
                         .map(count -> Arguments.of(outcome, count, progression.get(count - 1))));
@@ -307,10 +307,10 @@ class LearningEngineScenarioTests {
 
     @ParameterizedTest(name = "[{index}] earlier={0}, latest CORRECT -> RETRIEVE")
     @MethodSource("correctAttemptResetScenarios")
-    void latestCorrectAttemptStopsStaleFailureEscalation(AttemptOutcome earlierOutcome) {
+    void latestCorrectAttemptStopsStaleFailureEscalation(RecordedAttemptOutcome earlierOutcome) {
         List<RecentLearningActivity> history = new ArrayList<>(failedAttempts(4, earlierOutcome));
         history.add(PolicyTestFixtures.activity(
-                LearningActionType.RETRIEVE, LearningDifficulty.FOUNDATIONAL, AttemptOutcome.CORRECT));
+                LearningActionType.RETRIEVE, LearningDifficulty.FOUNDATIONAL, RecordedAttemptOutcome.CORRECT));
         LearningState state = state(
                 MissionLifecycleState.ACTIVE,
                 LearningStage.RETRIEVAL,
@@ -328,8 +328,8 @@ class LearningEngineScenarioTests {
         assertThat(engine.decide(state).actionType()).isEqualTo(LearningActionType.RETRIEVE);
     }
 
-    static Stream<AttemptOutcome> correctAttemptResetScenarios() {
-        return Stream.of(AttemptOutcome.PARTIAL, AttemptOutcome.INCORRECT);
+    static Stream<RecordedAttemptOutcome> correctAttemptResetScenarios() {
+        return Stream.of(RecordedAttemptOutcome.LEGACY_PARTIAL, RecordedAttemptOutcome.INCORRECT);
     }
 
     @ParameterizedTest(name = "[{index}] action={0}, equivalence={1}, intent={2} -> {3}")
@@ -612,7 +612,7 @@ class LearningEngineScenarioTests {
         return Arguments.of(name, source, constraints, rationale, action, sourceRequirement, visualRequired);
     }
 
-    private static List<RecentLearningActivity> failedAttempts(int count, AttemptOutcome outcome) {
+    private static List<RecentLearningActivity> failedAttempts(int count, RecordedAttemptOutcome outcome) {
         ArrayList<RecentLearningActivity> attempts = new ArrayList<>();
         for (int index = 0; index < count; index++) {
             attempts.add(PolicyTestFixtures.activity(
@@ -686,7 +686,7 @@ class LearningEngineScenarioTests {
     private static RecentLearningActivity activity(
             LearningActionType actionType,
             LearningDifficulty difficulty,
-            AttemptOutcome outcome,
+            RecordedAttemptOutcome outcome,
             String questionIntent,
             String templateSignature,
             boolean validatedContent) {

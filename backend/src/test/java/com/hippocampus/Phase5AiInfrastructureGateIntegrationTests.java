@@ -375,7 +375,7 @@ class Phase5AiInfrastructureGateIntegrationTests extends PostgresIntegrationTest
     private void verifyStudentAndProviderFailurePrivacy() {
         AiTaskRequest<ResponseEvaluationInput> evaluationRequest = new AiTaskRequest<>(
                 AiTaskType.RESPONSE_EVALUATION,
-                PromptId.RESPONSE_EVALUATION_V1.name(),
+                PromptId.RESPONSE_EVALUATION_V9.name(),
                 new LearnerContext("LEARNING", "FIRST", "STEADY", Map.of(), List.of()),
                 new ResponseEvaluationInput(
                         "Which structure delays conduction?",
@@ -692,12 +692,17 @@ class Phase5AiInfrastructureGateIntegrationTests extends PostgresIntegrationTest
     private static String validResponseEvaluation() {
         return """
                 {
-                  "evaluation": "PARTIAL",
-                  "correctConcepts": ["AV node delay"],
-                  "missingConcepts": ["ventricular filling"],
-                  "misconceptions": [],
-                  "feedback": "Connect the delay to ventricular filling.",
-                  "certainty": "SUFFICIENT",
+                  "judgments": [{
+                    "expectedConceptIndex": 0,
+                    "expectedConcept": "AV node",
+                    "studentClaims": [],
+                    "fullySupported": false,
+                    "supportedComponents": [],
+                    "missingComponents": ["AV node"],
+                    "demonstratedMisconceptions": []
+                  }],
+                  "assessability": "EVALUABLE",
+                  "feedback": "Name the AV node.",
                   "recommendedAction": "RETRY",
                   "sourceReferences": [],
                   "limitations": []

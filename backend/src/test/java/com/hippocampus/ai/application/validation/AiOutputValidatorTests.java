@@ -56,7 +56,9 @@ class AiOutputValidatorTests {
             AiOutputContract contract,
             String output,
             Class<?> expectedResultType) {
-        ValidatedAiResult<?> result = validator.validate(providerResult(output), contract);
+        ValidatedAiResult<?> result = contract == AiOutputContract.RESPONSE_EVALUATION
+                ? validator.validate(providerResult(output), contract, responseEvaluationInput(), PromptId.RESPONSE_EVALUATION_V9)
+                : validator.validate(providerResult(output), contract);
 
         assertThat(result.result()).isInstanceOf(expectedResultType);
     }
@@ -162,10 +164,10 @@ class AiOutputValidatorTests {
     @org.junit.jupiter.params.provider.EnumSource(
             value = PromptId.class,
             names = {"RESPONSE_EVALUATION_V1", "RESPONSE_EVALUATION_V2", "RESPONSE_EVALUATION_V3"})
-    void preservesHistoricalResponseEvaluationContracts(PromptId promptId) {
+    void historicalPromptsCannotExecuteInActiveGradingValidator(PromptId promptId) {
         String legacy = """
                 {
-                  "evaluation": "PARTIAL",
+                  "evaluation": "INCORRECT",
                   "correctConcepts": ["AV node delay"],
                   "missingConcepts": ["ventricular filling"],
                   "misconceptions": [],
@@ -177,10 +179,9 @@ class AiOutputValidatorTests {
                 }
                 """;
 
-        ValidatedAiResult<?> result = validator.validate(
-                providerResult(legacy), AiOutputContract.RESPONSE_EVALUATION, null, promptId);
-
-        assertThat(result.result()).isInstanceOf(ResponseEvaluationResult.class);
+        assertThatThrownBy(() -> validator.validate(
+                providerResult(legacy), AiOutputContract.RESPONSE_EVALUATION, null, promptId))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Historical evaluation prompts");
     }
 
     @Test
@@ -301,19 +302,19 @@ class AiOutputValidatorTests {
     @ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(
             value = PromptId.class,
-            names = {"RESPONSE_EVALUATION_V4", "RESPONSE_EVALUATION_V5", "RESPONSE_EVALUATION_V6"})
-    void responseEvaluationAtomicPromptsReturnDeterministicLegacyResult(PromptId promptId) {
+            names = {"RESPONSE_EVALUATION_V9"})
+    void responseEvaluationV9ReturnsApplicationOwnedBinaryResult(PromptId promptId) {
         ResponseEvaluationInput input = responseEvaluationInput();
 
         ValidatedAiResult<?> validated = validator.validate(
-                providerResult(validResponseEvaluationV4()),
+                providerResult(validResponseEvaluationV9()),
                 AiOutputContract.RESPONSE_EVALUATION,
                 input,
                 promptId);
 
         assertThat(validated.result()).isInstanceOf(ResponseEvaluationResult.class);
         ResponseEvaluationResult result = (ResponseEvaluationResult) validated.result();
-        assertThat(result.evaluation()).isEqualTo(com.hippocampus.ai.domain.Evaluation.PARTIAL);
+        assertThat(result.evaluation()).isEqualTo(com.hippocampus.ai.domain.Evaluation.INCORRECT);
         assertThat(result.correctConcepts()).containsExactly("Radial nerve injury is involved");
         assertThat(result.missingConcepts()).containsExactly(
                 "Wrist extensor supply is not explained",
@@ -323,8 +324,8 @@ class AiOutputValidatorTests {
     }
 
     @Test
-    void responseEvaluationV4RejectsInvalidAtomicCoverageAsBusinessRuleViolation() {
-        String incomplete = validResponseEvaluationV4().replace(
+    void responseEvaluationV9RejectsInvalidAtomicCoverageAsBusinessRuleViolation() {
+        String incomplete = validResponseEvaluationV9().replace(
                 "\"expectedConceptIndex\": 1",
                 "\"expectedConceptIndex\": 0");
 
@@ -332,7 +333,7 @@ class AiOutputValidatorTests {
                         providerResult(incomplete),
                         AiOutputContract.RESPONSE_EVALUATION,
                         responseEvaluationInput(),
-                        PromptId.RESPONSE_EVALUATION_V4))
+                        PromptId.RESPONSE_EVALUATION_V9))
                 .isInstanceOfSatisfying(AiSchemaValidationException.class, failure ->
                         assertThat(failure.reason())
                                 .isEqualTo(AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION))
@@ -341,9 +342,22 @@ class AiOutputValidatorTests {
                                 .contains(ResponseEvaluationAggregationFailureReason.DUPLICATE_CONCEPT_INDEX));
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = PromptId.class,
+            names = {"RESPONSE_EVALUATION_V9"})
+    void responseEvaluationV7RejectsInvalidCoverageAndNewFollowUpFields(PromptId promptId) {
+        for (String invalid : java.util.List.of(
+                validResponseEvaluationV9().replace("\"expectedConceptIndex\": 1", "\"expectedConceptIndex\": 0"),
+                validResponseEvaluationV9().replace("\"judgments\": [", "\"followUpQuestion\": \"Next topic?\", \"judgments\": ["))) {
+            assertThatThrownBy(() -> validator.validate(providerResult(invalid), AiOutputContract.RESPONSE_EVALUATION,
+                    responseEvaluationInput(), promptId))
+                    .isInstanceOf(AiSchemaValidationException.class);
+        }
+    }
+
     @Test
-    void responseEvaluationV4RejectsLegacyIndependentSummaryFields() {
-        String withIndependentEvaluation = validResponseEvaluationV4().replace(
+    void responseEvaluationV9RejectsLegacyIndependentSummaryFields() {
+        String withIndependentEvaluation = validResponseEvaluationV9().replace(
                 "  \"judgments\": [",
                 "  \"evaluation\": \"INCORRECT\",\n  \"correctConcepts\": [],\n  \"judgments\": [");
 
@@ -351,7 +365,7 @@ class AiOutputValidatorTests {
                         providerResult(withIndependentEvaluation),
                         AiOutputContract.RESPONSE_EVALUATION,
                         responseEvaluationInput(),
-                        PromptId.RESPONSE_EVALUATION_V4))
+                        PromptId.RESPONSE_EVALUATION_V9))
                 .isInstanceOfSatisfying(AiSchemaValidationException.class, failure ->
                         assertThat(failure.reason())
                                 .isEqualTo(AiSchemaValidationException.Reason.CONTRACT_MISMATCH));
@@ -388,7 +402,7 @@ class AiOutputValidatorTests {
                 "Because the radial nerve is injured.");
     }
 
-    private static String validResponseEvaluationV4() {
+    private static String validResponseEvaluationV9() {
         return """
                 {
                   "judgments": [
@@ -396,7 +410,7 @@ class AiOutputValidatorTests {
                       "expectedConceptIndex": 0,
                       "expectedConcept": "The radial nerve supplies wrist extensors",
                       "studentClaims": ["The radial nerve is injured"],
-                      "status": "PARTIAL",
+                      "fullySupported": false,
                       "supportedComponents": ["Radial nerve injury is involved"],
                       "missingComponents": ["Wrist extensor supply is not explained"],
                       "demonstratedMisconceptions": []
@@ -405,7 +419,7 @@ class AiOutputValidatorTests {
                       "expectedConceptIndex": 1,
                       "expectedConcept": "Loss of wrist extension produces wrist drop",
                       "studentClaims": [],
-                      "status": "MISSING",
+                      "fullySupported": false,
                       "supportedComponents": [],
                       "missingComponents": [],
                       "demonstratedMisconceptions": []
@@ -424,19 +438,7 @@ class AiOutputValidatorTests {
         return Stream.of(
                 Arguments.of(AiOutputContract.EXPLANATION, validExplanation(), ExplanationResult.class),
                 Arguments.of(AiOutputContract.QUESTION_GENERATION, VALID_MCQ, QuestionGenerationResult.class),
-                Arguments.of(AiOutputContract.RESPONSE_EVALUATION, """
-                        {
-                          "evaluation": "PARTIAL",
-                          "correctConcepts": ["Sodium influx causes depolarization"],
-                          "missingConcepts": ["Potassium efflux causes repolarization"],
-                          "misconceptions": [],
-                          "feedback": "Add the role of potassium efflux.",
-                          "certainty": "SUFFICIENT",
-                          "recommendedAction": "RETRY",
-                          "sourceReferences": [],
-                          "limitations": []
-                        }
-                        """, ResponseEvaluationResult.class),
+                Arguments.of(AiOutputContract.RESPONSE_EVALUATION, validResponseEvaluationV9(), ResponseEvaluationResult.class),
                 Arguments.of(AiOutputContract.CONCEPT_CONNECTION,
                         validConceptConnection(), ConceptConnectionV2Result.class),
                 Arguments.of(AiOutputContract.CONTEXTUAL_APPLICATION,
@@ -487,5 +489,27 @@ class AiOutputValidatorTests {
                   "limitations": []
                 }
                 """;
+    }
+    @Test
+    void rejectsMissingOrCoercedFullySupportedAndLegacyStatusFields() {
+        for (String invalid : java.util.List.of(
+                validResponseEvaluationV9().replace("\"fullySupported\": false,", ""),
+                validResponseEvaluationV9().replace("\"fullySupported\": false", "\"fullySupported\": \"false\""),
+                validResponseEvaluationV9().replace("\"fullySupported\": false", "\"status\": \"PARTIAL\""))) {
+            assertThatThrownBy(() -> validator.validate(providerResult(invalid), AiOutputContract.RESPONSE_EVALUATION,
+                    responseEvaluationInput(), PromptId.RESPONSE_EVALUATION_V9)).isInstanceOf(AiSchemaValidationException.class);
+        }
+    }
+
+    @Test
+    void activeSummaryDecoderRejectsPartialAndUncertainGrades() {
+        for (String grade : java.util.List.of("PARTIAL", "UNCERTAIN")) {
+            String raw = "{\"evaluation\":\"" + grade + "\",\"correctConcepts\":[],\"missingConcepts\":[],"
+                    + "\"misconceptions\":[],\"feedback\":\"Feedback\",\"certainty\":\"SUFFICIENT\","
+                    + "\"recommendedAction\":\"RETRY\",\"sourceReferences\":[],\"limitations\":[]}";
+            assertThatThrownBy(() -> validator.validate(providerResult(raw), AiOutputContract.RESPONSE_EVALUATION,
+                    responseEvaluationInput(), PromptId.RESPONSE_EVALUATION_V9))
+                    .isInstanceOf(AiSchemaValidationException.class);
+        }
     }
 }

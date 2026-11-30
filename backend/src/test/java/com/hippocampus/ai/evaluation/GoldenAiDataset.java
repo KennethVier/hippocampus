@@ -1,7 +1,6 @@
 package com.hippocampus.ai.evaluation;
 
 import com.hippocampus.ai.domain.ActivityType;
-import com.hippocampus.ai.domain.Evaluation;
 import com.hippocampus.ai.domain.ExplanationMode;
 import com.hippocampus.ai.domain.QuestionDifficulty;
 import com.hippocampus.rag.domain.GroundingMode;
@@ -9,6 +8,16 @@ import java.util.List;
 import java.util.Map;
 
 final class GoldenAiDataset {
+
+    /** Historical fixture labels only; never a production grade contract. */
+    enum ExpectedEvaluation { CORRECT, PARTIAL, INCORRECT, UNCERTAIN }
+
+    /** Archived fixture output. PARTIAL remains data here, never a new production grade. */
+    record RecordedEvaluation(ExpectedEvaluation evaluation, List<String> correctConcepts,
+            List<String> missingConcepts, List<String> misconceptions, String feedback,
+            com.hippocampus.ai.domain.EvaluationCertainty certainty,
+            com.hippocampus.ai.domain.RecommendedAction recommendedAction,
+            List<String> sourceReferences, List<String> limitations) {}
 
     record All(
             String version,
@@ -79,8 +88,8 @@ final class GoldenAiDataset {
             GroundingMode groundingMode,
             Learner learner,
             List<Source> sourceEvidence,
-            List<Evaluation> allowedEvaluations,
-            List<Evaluation> forbiddenEvaluations,
+            List<ExpectedEvaluation> allowedEvaluations,
+            List<ExpectedEvaluation> forbiddenEvaluations,
             List<List<String>> requiredCorrectConceptGroups,
             List<List<String>> requiredMissingConceptGroups,
             List<List<String>> allowedMisconceptionGroups,

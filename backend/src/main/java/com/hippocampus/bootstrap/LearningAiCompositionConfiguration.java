@@ -1,6 +1,6 @@
 package com.hippocampus.bootstrap;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -77,7 +77,9 @@ public class LearningAiCompositionConfiguration {
     ActivityAiTaskPort activityAiTaskPort(
             AiExecutionOrchestrator orchestrator,
             AiTaskExecutionPolicy executionPolicy,
-            ObjectMapper objectMapper) {
-        return new LearningActivityAiTaskAdapter(orchestrator, executionPolicy, objectMapper);
+            ObjectMapper objectMapper,
+            @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
+            boolean deterministicPilot) {
+        return new LearningActivityAiTaskAdapter(orchestrator, executionPolicy, objectMapper, deterministicPilot);
     }
 }

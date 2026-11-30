@@ -140,6 +140,16 @@ class StudyMissionApplicationConfigurationTests {
         }
 
         @Bean
+        com.hippocampus.progress.port.EvidenceEventRepository evidenceEventRepository() {
+            return mock(com.hippocampus.progress.port.EvidenceEventRepository.class);
+        }
+
+        @Bean
+        com.hippocampus.progress.port.LearningEvidenceRepository learningEvidenceRepository() {
+            return mock(com.hippocampus.progress.port.LearningEvidenceRepository.class);
+        }
+
+        @Bean
         ActivityResponseContractRepository activityResponseContractRepository() {
             return mock(ActivityResponseContractRepository.class);
         }

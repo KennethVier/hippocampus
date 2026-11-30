@@ -35,6 +35,38 @@ class StudyMissionLearningStateAssemblerTests {
     private final StudyMissionLearningStateAssembler assembler =
             new StudyMissionLearningStateAssembler();
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"INCORRECT,CORRECT,FEEDBACK", "CORRECT,INCORRECT,RETRY"})
+    void latestApplyOutcomeControlsPilotProgression(String previous, AttemptOutcome latest,
+            LearningActionType expected) {
+        var apply = activity(LearningActionType.APPLY, 4);
+        var check = activity(LearningActionType.UNDERSTANDING_CHECK, 1);
+        var retrieve = activity(LearningActionType.RETRIEVE, 2);
+        var connect = activity(LearningActionType.CONNECT, 3);
+        var original = mission(apply);
+        var mission = new StudyMission(original.id(), original.userId(), original.topicId(),
+                original.subtopicId(), original.status(), LearningStage.APPLICATION,
+                StudyMissionGroundingMode.GENERAL_KNOWLEDGE, original.availableTimeMinutes(), original.startedAt(),
+                null, null, apply.id(), original.materials(), original.objectives(),
+                List.of(apply, check, retrieve, connect), original.createdAt(), original.updatedAt());
+        var attempts = Map.of(apply.id(), List.of(historical(apply, previous)),
+                check.id(), List.of(historical(check, "CORRECT")),
+                retrieve.id(), List.of(historical(retrieve, "CORRECT")),
+                connect.id(), List.of(historical(connect, "CORRECT")));
+        var state = new StudyMissionLearningStateAssembler(true)
+                .assembleForSubmission(mission, apply, attempts, latest, NOW);
+        var durations = new java.util.EnumMap<LearningActionType, Integer>(LearningActionType.class);
+        for (var action : LearningActionType.values()) {
+            durations.put(action, 2);
+        }
+        var engine = new com.hippocampus.learning.domain.LearningEngine(
+                new com.hippocampus.learning.domain.LearningPolicyConfiguration(2, 3, 4, 5, 2, 3, durations), true);
+
+        assertThat(state.recentActivityHistory().getLast().attemptOutcome().name()).isEqualTo(latest.name());
+        assertThat(state.evidence().strengthOf(EvidenceDimension.APPLICATION)).isEqualTo(EvidenceStrength.DEVELOPING);
+        assertThat(engine.decide(state).actionType()).isEqualTo(expected);
+    }
+
     @Test
     void correctUnderstandingCheckContributesDevelopingUnderstandingAndNoRecall() {
         LearningActivity check = activity(LearningActionType.UNDERSTANDING_CHECK);
@@ -51,18 +83,40 @@ class StudyMissionLearningStateAssemblerTests {
     }
 
     @Test
-    void partialAndIncorrectUnderstandingChecksDoNotAdvanceToRetrieval() {
-        for (AttemptOutcome outcome : List.of(AttemptOutcome.PARTIAL, AttemptOutcome.INCORRECT)) {
-            LearningActivity check = activity(LearningActionType.UNDERSTANDING_CHECK);
-            var state = assembler.assembleForSubmission(
-                    mission(check), check, Map.of(check.id(), List.of()), outcome, NOW);
+    void incorrectUnderstandingCheckDoesNotAdvanceToRetrieval() {
+        LearningActivity check = activity(LearningActionType.UNDERSTANDING_CHECK);
+        var state = assembler.assembleForSubmission(
+                mission(check), check, Map.of(), AttemptOutcome.INCORRECT, NOW);
+        assertThat(state.evidence().strengthOf(EvidenceDimension.UNDERSTANDING))
+                .isEqualTo(EvidenceStrength.INSUFFICIENT);
+        assertThat(new UnderstandRetrievePolicy().select(state).actionType()).isEqualTo(LearningActionType.UNDERSTAND);
+    }
 
-            assertThat(state.evidence().strengthOf(EvidenceDimension.UNDERSTANDING))
-                    .isEqualTo(outcome == AttemptOutcome.PARTIAL
-                            ? EvidenceStrength.WEAK : EvidenceStrength.INSUFFICIENT);
-            assertThat(new UnderstandRetrievePolicy().select(state).actionType())
-                    .isEqualTo(LearningActionType.UNDERSTAND);
-        }
+    @Test
+    void historicalPartialRetainsWeakEvidenceAndUnsuccessfulBehaviorWithoutRegrading() {
+        LearningActivity check = activity(LearningActionType.UNDERSTANDING_CHECK);
+        var attempt = historical(check, "PARTIAL");
+        var state = assembler.assembleFromPersistedAttempts(mission(check), check,
+                Map.of(check.id(), List.of(attempt)), NOW);
+        assertThat(attempt.evaluationStatus()).isEqualTo("PARTIAL");
+        assertThat(state.evidence().strengthOf(EvidenceDimension.UNDERSTANDING)).isEqualTo(EvidenceStrength.WEAK);
+        assertThat(state.recentActivityHistory().getFirst().isUnsuccessfulAttempt()).isTrue();
+        assertThat(state.recentActivityHistory().getFirst().attemptOutcome())
+                .isEqualTo(com.hippocampus.learning.domain.RecordedAttemptOutcome.LEGACY_PARTIAL);
+        assertThat(new UnderstandRetrievePolicy().select(state).actionType()).isEqualTo(LearningActionType.UNDERSTAND);
+    }
+
+    @Test
+    void unknownHistoryFailsInsteadOfBecomingIncorrect() {
+        LearningActivity check = activity(LearningActionType.UNDERSTANDING_CHECK);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> assembler.assembleFromPersistedAttempts(
+                mission(check), check, Map.of(check.id(), List.of(historical(check, "UNKNOWN"))), NOW))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Unknown historical");
+    }
+
+    private static com.hippocampus.progress.domain.StudentAttempt historical(LearningActivity check, String status) {
+        return new com.hippocampus.progress.domain.StudentAttempt(
+                UUID.randomUUID(), USER_ID, check.id(), 1, "Historical response", null, NOW, status, null, null, NOW);
     }
 
     @Test
@@ -92,13 +146,17 @@ class StudyMissionLearningStateAssemblerTests {
     }
 
     private static LearningActivity activity(LearningActionType representedAction) {
+        return activity(representedAction, 1);
+    }
+
+    private static LearningActivity activity(LearningActionType representedAction, int sequence) {
         LearningActivityType activityType = representedAction == LearningActionType.CONNECT
                 ? LearningActivityType.CONNECT
                 : LearningActivityType.RETRIEVE;
         return new LearningActivity(
                 UUID.randomUUID(), OBJECTIVE_ID, activityType,
                 representedAction, null, null, "PENDING", LearningDifficulty.FOUNDATIONAL,
-                1, UUID.randomUUID(), true, NOW.minusSeconds(30), null,
+                sequence, UUID.randomUUID(), true, NOW.minusSeconds(30), null,
                 NOW.minusSeconds(60), Set.of());
     }
 

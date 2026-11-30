@@ -9,9 +9,9 @@ import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.hippocampus.learning.port.ActivityResponseContractRepository;
 import com.hippocampus.learning.port.GeneratedArtifactRepository;
 
@@ -97,10 +97,26 @@ public class JsonActivityResponseContractRepository implements ActivityResponseC
                     expectedConcepts,
                     expectedAnswer,
                     optionalText(root, "correctOption"),
-                    firstNonBlank(optionalText(root, "explanation"), expectedAnswer)));
-        } catch (JsonProcessingException invalidPayload) {
+                    firstNonBlank(optionalText(root, "explanation"), expectedAnswer),
+                    optionIds(root)));
+        } catch (JacksonException invalidPayload) {
             return Optional.empty();
         }
+    }
+
+    private static List<String> optionIds(JsonNode root) {
+        if (!"MCQ".equals(optionalText(root, "activityType")) || !root.path("options").isArray()) {
+            return List.of();
+        }
+        List<String> ids = new ArrayList<>();
+        for (JsonNode option : root.path("options")) {
+            String id = optionalText(option, "id");
+            if (id == null || ids.stream().anyMatch(existing -> existing.equalsIgnoreCase(id))) {
+                return List.of();
+            }
+            ids.add(id);
+        }
+        return List.copyOf(ids);
     }
 
     private static List<String> connectionConcepts(JsonNode root) {
@@ -117,8 +133,8 @@ public class JsonActivityResponseContractRepository implements ActivityResponseC
         }
         List<String> values = new ArrayList<>();
         node.forEach(value -> {
-            if (value.isTextual() && !value.textValue().isBlank()) {
-                values.add(value.textValue());
+            if (value.isString() && !value.stringValue().isBlank()) {
+                values.add(value.stringValue());
             }
         });
         return List.copyOf(values);
@@ -126,7 +142,7 @@ public class JsonActivityResponseContractRepository implements ActivityResponseC
 
     private static String optionalText(JsonNode root, String field) {
         JsonNode value = root.path(field);
-        return value.isTextual() && !value.textValue().isBlank() ? value.textValue() : null;
+        return value.isString() && !value.stringValue().isBlank() ? value.stringValue() : null;
     }
 
     private static String firstNonBlank(String first, String second) {

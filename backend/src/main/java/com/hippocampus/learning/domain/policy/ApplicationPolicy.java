@@ -23,9 +23,15 @@ import java.util.Objects;
 public final class ApplicationPolicy {
 
     private final LearningPolicyConfiguration configuration;
+    private final EvidenceStrength feedbackThreshold;
 
     public ApplicationPolicy(LearningPolicyConfiguration configuration) {
+        this(configuration, EvidenceStrength.STRONG);
+    }
+
+    public ApplicationPolicy(LearningPolicyConfiguration configuration, EvidenceStrength feedbackThreshold) {
         this.configuration = Objects.requireNonNull(configuration, "configuration must not be null");
+        this.feedbackThreshold = Objects.requireNonNull(feedbackThreshold, "feedbackThreshold must not be null");
     }
 
     public NextLearningAction select(LearningState state) {
@@ -58,7 +64,12 @@ public final class ApplicationPolicy {
                     CONNECTION_GAP,
                     true);
         }
-        if (state.evidence().isAtLeast(EvidenceDimension.APPLICATION, EvidenceStrength.STRONG)) {
+        if (state.evidence().isAtLeast(EvidenceDimension.APPLICATION, feedbackThreshold)
+                && (feedbackThreshold == EvidenceStrength.STRONG
+                        || PolicyHistory.recentForConcept(state).stream()
+                                .filter(activity -> PolicyHistory.represents(activity, LearningActionType.APPLY))
+                                .filter(activity -> activity.attemptOutcome() != null)
+                                .findFirst().map(activity -> !activity.isUnsuccessfulAttempt()).orElse(false))) {
             return PolicyActions.action(
                     state,
                     LearningActionType.FEEDBACK,

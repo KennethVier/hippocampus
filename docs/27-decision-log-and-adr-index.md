@@ -4,7 +4,7 @@ Audience: Product, architecture, backend, frontend, AI/RAG, DevOps,
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 27
-Last Updated: 2026-10-02
+Last Updated: 2026-11-30
 Owner: Project Hippocampus Team
 Prerequisites:
 - README
@@ -24,7 +24,7 @@ Scope: Decision authority, decision categories, ADR lifecycle, ADR
   Source-of-Truth freeze procedure.
 Status: Final
 Title: Decision Log / ADR Index
-Version: 1.0.9
+Version: 1.0.16
 ---
 
 # 27 - Decision Log / ADR Index
@@ -1391,6 +1391,8 @@ When ADRs exist, add an index:
 | [ADR-0008](adr/ADR-0008-evaluation-gated-configured-ai-task-routing.md) | Evaluation-Gated Configured AI Task Routing | ACCEPTED | 2026-09-30 | ARCHITECTURE, BACKEND, AI, OPERATIONS |
 | [ADR-0009](adr/ADR-0009-explicit-application-level-selection.md) | Explicit Application Level Selection | ACCEPTED | 2026-10-01 | DOMAIN, BACKEND, AI, EDUCATION |
 | [ADR-0010](adr/ADR-0010-presentation-only-understand-progression.md) | Presentation-Only UNDERSTAND Progression and Evidence | ACCEPTED | 2026-10-02 | DOMAIN, BACKEND, EDUCATION, FRONTEND |
+| [ADR-0011](adr/ADR-0011-layered-p7-09-response-evaluation-qualification.md) | Layered P7-09 Response-Evaluation Qualification | ACCEPTED | 2026-10-08 | TESTING, AI, ARCHITECTURE |
+| [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) | Binary Student-Answer Evaluation | ACCEPTED | 2026-11-03 | EDUCATION, DOMAIN, AI, BACKEND, TESTING, OPERATIONS |
 
 This table begins empty at initial v1 freeze unless a real pending
 decision already exists.
@@ -1491,6 +1493,81 @@ retrieval progression. Existing response-bearing `UNDERSTAND`, `HINT`, and
 `PREREQUISITE_SUPPORT` evidence semantics remain unchanged, `RECALL` remains
 separate and is established through retrieval, and the frontend and AI/provider
 do not own evidence or progression decisions.
+
+The 2026-11-03 scoped clarification records binary mapping for newly graded
+attempts under now-accepted ADR-0012, preserving historical `PARTIAL -> WEAK` and
+unsuccessful-attempt behavior. ADR-0010 remains ACCEPTED; presentation-only
+completion and understanding/recall separation remain authoritative.
+
+------------------------------------------------------------------------
+
+## ADR-0011 Decision Summary
+
+P7-09 qualification requires deterministic production-contract validation,
+deterministic curated semantic regressions, and separately recorded human
+semantic review of actual provider outputs against the versioned Golden rubric.
+Contract success alone does not constitute semantic approval; the closed
+grammar is not the sole live semantic authority. Small live runs retain
+provider/configuration, contract/repair, diagnostic, and output evidence.
+Preserve the original v5 case set and its evidence, preserve PASS/FAIL/PENDING and
+adjudication records, and re-review after material behavior-affecting changes.
+Sampling/statistical thresholds remain unresolved until benchmark-driven
+decisions. ADR-0008 remains the routing authority; evaluation-approved
+RESPONSE_EVALUATION candidates require layered qualification evidence.
+This accepted policy does not implement the workflow, approve a model, or
+complete P7-09.
+
+The accepted clarification explicitly permits automated Maven evidence
+collection to succeed while semantic review and overall qualification remain
+PENDING. Objective execution/contract/configuration/report failures still fail
+the automated run. Successful evidence collection never grants Golden approval
+or independently authorizes evaluation-approved routing; required semantic
+FAIL prevents qualification PASS even when evidence collection succeeds.
+
+The 2026-11-03 clarification identifies V9 / self-contained Golden v7 as the
+new binary-reset target under now-accepted ADR-0012, without transferring historical
+approvals or changing any of ADR-0011's four layers. New complete identity-bound
+evidence, independent human semantic review/adjudication, and existing release
+gates remain required.
+
+## ADR-0012 Decision Summary
+
+The 2026-11-30 owner-approved amendment defers automated AI free-text grading
+from the initial private MVP. See [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--initial-private-mvp-deferral).
+
+
+Affected authority includes [Document 12](12-prompt-engineering-strategy.md):
+the V1 response-evaluation contract remains historical; active V9 grading and
+feedback guidance preserve valid concept evidence without partial scoring.
+
+The product owner approved exactly two new student-answer grades: `CORRECT`
+when all essential requirements are demonstrated through medically valid meaning,
+including equivalent expressions, and `INCORRECT` when an essential requirement
+is missing or materially wrong. Preserve demonstrated concepts, missing
+knowledge, actual learner misconceptions, and corrective feedback without
+partial scoring or mastery credit. Unassessability is a non-graded operational
+failure with no attempt, activity completion, evidence update, or advancement.
+The Learning Engine alone owns educational decisions.
+
+ADR-0012 and the updated authority were ACCEPTED by the product owner on
+2026-11-03 after independent documentation review passed with no blocking
+findings, including history-only compatibility and version-specific release
+protection. This acceptance update performs no application implementation.
+Historical `PARTIAL` retains `WEAK` and unsuccessful-attempt behavior as
+`LEGACY_PARTIAL`; no rewriting/regrading, and unknown values fail explicitly.
+Frozen prompts, Golden v1-v6, reports, original human decisions, and previous
+fingerprints remain unchanged.
+
+V9 / self-contained Golden v7 needs fresh ADR-0011 qualification. The accepted
+single `hippocampus.ai.response-evaluation.release-approved-prompt` pin defaults
+unset and requires an exact intended prompt-version match before production
+invocation, backed by explicit release-owner attestation to qualification and
+deployment identity. V6 task approval cannot enable V9. ADR-0008 and the router
+remain unchanged; no second router or approval subsystem is introduced.
+Production activation/deployment and completion remain gated by fresh evidence,
+required validation, external implementation review, independent security review,
+and release acceptance. ADR acceptance grants none of those release approvals
+and does not change P7-09's Ready for Review status.
 
 ------------------------------------------------------------------------
 
@@ -1749,6 +1826,23 @@ Phase 0 — Engineering Foundation
 
 # 68. Revision History
 
+- **1.0.13 — 2026-11-03 — Project Hippocampus Team:** Recorded product-owner
+  acceptance of ADR-0012 after independent documentation review passed without
+  blocking findings; preserved ADR-0010/0011 acceptance, historical evidence,
+  P7-09 status, and all V9 qualification/production release gates.
+
+- **1.0.12 — 2026-11-03 — Project Hippocampus Team:** Indexed PROPOSED ADR-0012
+  and approved binary product direction, scoped ADR-0010 historical compatibility
+  and ADR-0011 V9/Golden v7 target; implementation, release, and completion remain gated.
+
+- **1.0.11 — 2026-10-08 — Project Hippocampus Team:** Synchronized the accepted
+  ADR-0011 execution-versus-qualification clarification; preserved ADR status,
+  routing approval requirements, and P7-09 completion state.
+
+- **1.0.10 — 2026-10-08 — Project Hippocampus Team:** Accepted and indexed
+  ADR-0011 layered P7-09 response-evaluation qualification; aligned Documents
+  15 and 25 without changing routing architecture or tracker completion state.
+
   ----------------------------------------------------------------------------
   Version           Date              Author            Changes
   ----------------- ----------------- ----------------- ----------------------
@@ -1824,3 +1918,8 @@ Phase 0 — Engineering Foundation
 **Reviewed By:** Project Hippocampus Team
 
 **Approved By:** Project Hippocampus Team
+
+
+## Private MVP decision — 2026-11-30
+
+ADR-0014, ADR-0015, and ADR-0016 are the renumbered Phase 8 branch decisions for PRs #223–225. The current ADR-0012 amendment supersedes their historical merge restrictions within the approved private MVP scope.

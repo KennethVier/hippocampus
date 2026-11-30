@@ -4,7 +4,7 @@ Audience: Backend, frontend, architecture, QA, security, AI/RAG, DevOps,
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 25
-Last Updated: 2026-08-24
+Last Updated: 2026-11-03
 Owner: Project Hippocampus Team
 Prerequisites:
 - 03 - Educational Foundation
@@ -35,7 +35,7 @@ Scope: Unit, integration, architecture, database, frontend, E2E,
   data, CI/CD quality checks, regression suites, and pilot validation.
 Status: Final
 Title: Testing Strategy
-Version: 1.0.0
+Version: 1.0.4
 ---
 
 # 25 - Testing Strategy
@@ -785,13 +785,84 @@ Include:
 
 -   fully correct;
 -   alternative valid wording;
--   partially correct;
+-   incomplete essential knowledge with independently demonstrated components;
 -   correct conclusion/wrong reasoning;
 -   incorrect;
 -   off-topic;
 -   empty.
 
 Track false positive correctness carefully.
+
+For newly graded responses, require exactly `CORRECT` or `INCORRECT` based on
+essential medically valid meaning, including valid equivalents. Essential
+omissions and material anatomy/mechanism/causality errors are `INCORRECT` even
+when correct components remain. Test correct/missing concept field isolation,
+actual learner-grounded misconceptions, and clear medically correct feedback;
+do not fabricate learner knowledge or misconceptions. Feedback recognition must
+not create partial scores, mastery credit, or advancement authority.
+
+Distinguish hesitant complete/incomplete answers from genuinely unassessable
+responses. Test operational failure without a grade, attempt, activity
+completion, evidence update, or mission advancement; empty-input rejection;
+malformed output, complete/unique indexes, invalid references, bounded repair
+and original-contract revalidation. Preserve ownership, injection and concurrent
+submission negatives. Test binary Understanding Check mapping and separate
+recall/presentation semantics, including no competence from Continue.
+
+Test stored `PARTIAL` through history-only `LEGACY_PARTIAL` compatibility with
+unchanged `WEAK` and unsuccessful-attempt behavior, binary-only new writes, and
+explicit failure for unknown history. Never rewrite old answers or grades.
+Unrelated material-processing `PARTIALLY_READY` behavior remains unchanged.
+
+------------------------------------------------------------------------
+
+## P7-09 layered qualification (ADR-0011)
+
+For RESPONSE_EVALUATION, follow
+[ADR-0011](adr/ADR-0011-layered-p7-09-response-evaluation-qualification.md):
+keep deterministic contract and curated semantic regressions separate from
+small live provider runs and human semantic review of actual captured output.
+Live contract success does not imply semantic PASS. The closed grammar remains
+bounded fixture tooling; an unsupported valid live paraphrase is not by itself
+a semantic failure, and deterministic false-positive regressions remain defects.
+Preserve the original v5 nine-case set and all v1-v6 evidence under their own
+identities. The new target is V9 / self-contained Golden v7 under accepted
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md); review its complete
+required case set with independent human review/adjudication, retained
+configuration/output identity, and explicit PASS/FAIL/PENDING outcomes. Material behavior-affecting
+changes require new evidence. Do not invent repeated-sampling thresholds or
+replace semantic review with structural-only approval. This policy does not
+implement a new runner/report workflow or certify a provider configuration.
+
+Successful automated live Maven execution means evidence collection succeeded,
+not Golden qualification approval. It may succeed with semantic review PENDING
+and qualification PENDING when machine-verifiable execution, contract,
+configuration, filter, and reporting requirements pass. Retain matcher misses
+as diagnostic observations; never derive human review PASS from them or from
+contract/repair success. Objective automated failures still fail Maven.
+Recorded human FAIL prevents qualification approval even if evidence collection
+succeeds; qualification PASS requires the complete accepted layered evidence.
+
+### Version-specific activation tests and release validation
+
+ADR-0012 and the updated authority were ACCEPTED on 2026-11-03. Test V9 through
+existing deterministic seams and explicitly authorized isolated qualification runs before release
+approval. The production prompt-version pin defined in ADR-0012 must default
+unset and fail closed before provider invocation when absent, unknown, or
+mismatched. Test that V6 task-level approval alone cannot enable V9, that blocked
+invocations produce zero provider calls/educational writes, and that an explicit
+V9 pin still requires ordinary ADR-0008 router eligibility. Release-owner
+attestation must bind fresh V9/v7 evidence to the intended configuration;
+material changes requiring requalification clear/withhold the pin.
+
+Require focused unit/contract/history/policy regressions, user/CI full backend
+and frontend validation and applicable E2E/security jobs, fresh complete V9/v7
+four-layer qualification, external actual-diff implementation review, independent
+security review, and applicable release acceptance before production activation,
+deployment, or completion. Existing security blocking/manual-review rules remain
+in force. A green build, pin setting, or evidence-collection run alone cannot
+grant release approval. Preserve historical resources, prompts, reports, original
+7 PASS / 2 FAIL human decisions, and qualification fingerprints unchanged.
 
 ------------------------------------------------------------------------
 
@@ -2044,6 +2115,15 @@ These may be introduced later.
 
 Hippocampus is ready for a controlled pilot when:
 
+For the initial private MVP, verify that production V9 is disabled, automated
+free-text grading is unavailable, and supported deterministic Study Missions
+can complete and produce traceable longitudinal evidence. Verify that a direct
+submission requiring the deferred grader creates no attempt, progression,
+mastery, evidence, or review changes. Check ownership and replay behavior on
+supported submissions. P7-09's Golden gate applies before any future grading
+release. All other applicable pilot gates still apply.
+
+
 1.  Core domain logic is deterministic and covered.
 2.  Learning Engine transitions are verified.
 3.  LearningEvidence is traceable and tested.
@@ -2089,7 +2169,7 @@ The following are approved:
 15. Live provider tests are quota-aware and separated from fast CI.
 16. Provider adapters receive shared contract tests.
 17. STRICT_SOURCE insufficiency behavior is explicitly tested.
-18. Response evaluation includes partial/alternative answers.
+18. Response evaluation includes incomplete/alternative answers with binary grades and preserved concept evidence.
 19. Generated questions/scenarios have quality tests.
 20. File ingestion includes large, scanned, corrupt, table-heavy, image,
     and transcript fixtures.
@@ -2180,6 +2260,20 @@ any student flow works.
 ------------------------------------------------------------------------
 
 # 125. Revision History
+
+- **1.0.4 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
+- **1.0.3 — 2026-11-03 — Project Hippocampus Team:** Recorded binary regression,
+  legacy-history and default-disabled V9 activation requirements; V9/Golden v7
+  targets retain all ADR-0011 layers and release/security gates under proposed ADR-0012.
+
+- **1.0.2 — 2026-10-08 — Project Hippocampus Team:** Clarified successful live
+  evidence collection with pending/failed semantic review versus qualification.
+
+- **1.0.1 — 2026-10-08 — Project Hippocampus Team:** Aligned P7-09 deterministic,
+  live-provider, and human semantic qualification layers with accepted ADR-0011.
 
   ------------------------------------------------------------------------------
   Version           Date              Author            Changes

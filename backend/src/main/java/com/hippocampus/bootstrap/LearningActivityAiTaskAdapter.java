@@ -4,8 +4,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.hippocampus.ai.application.AiExecutionOrchestrator;
 import com.hippocampus.ai.application.prompt.PromptId;
 import com.hippocampus.ai.application.request.AiRequestPriority;
@@ -47,11 +47,21 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
     private final AiExecutionOrchestrator orchestrator;
     private final AiTaskExecutionPolicy executionPolicy;
     private final ObjectMapper objectMapper;
+    private final boolean deterministicPilot;
 
     public LearningActivityAiTaskAdapter(
             AiExecutionOrchestrator orchestrator,
             AiTaskExecutionPolicy executionPolicy,
             ObjectMapper objectMapper) {
+        this(orchestrator, executionPolicy, objectMapper, false);
+    }
+
+    LearningActivityAiTaskAdapter(
+            AiExecutionOrchestrator orchestrator,
+            AiTaskExecutionPolicy executionPolicy,
+            ObjectMapper objectMapper,
+            boolean deterministicPilot) {
+        this.deterministicPilot = deterministicPilot;
         this.orchestrator = Objects.requireNonNull(orchestrator, "orchestrator must not be null");
         this.executionPolicy = Objects.requireNonNull(
                 executionPolicy, "executionPolicy must not be null");
@@ -88,10 +98,19 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                         explanation.supplementalKnowledgeUsed());
             }
             case QuestionGenerationResult question -> {
-                ActivityType requestedType = map(request.constraints().retrievalActivityType());
+                ActivityType requestedType = deterministicPilot ? ActivityType.MCQ
+                        : map(request.constraints().retrievalActivityType());
                 if (question.activityType() != requestedType) {
                     throw new IllegalArgumentException(
                             "generated retrieval activity type does not match the requested type");
+                }
+                if (deterministicPilot && (question.options().size() < 2
+                        || question.options().stream().map(option ->
+                                option.id().trim().toLowerCase(java.util.Locale.ROOT)).distinct().count()
+                                != question.options().size())) {
+                    throw new AiSchemaValidationException(
+                            AiOutputContract.QUESTION_GENERATION,
+                            AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION);
                 }
                 yield content(
                         "QUESTION", AiTaskType.QUESTION_GENERATION, question.question(),
@@ -121,6 +140,18 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
         PromptId promptId;
         AiOutputContract outputContract;
         AiTaskContext taskContext;
+        if (deterministicPilot && switch (request.actionType()) {
+            case RETRIEVE, UNDERSTANDING_CHECK, CONNECT, APPLY -> true;
+            default -> false;
+        }) {
+            return new AiTaskRequest<>(AiTaskType.QUESTION_GENERATION, PromptId.QUESTION_GENERATION_V2.name(),
+                    learnerContext(request), new QuestionGenerationInput(questionObjective(request, true), request.targetDisplayName(),
+                            ActivityType.MCQ, map(request.difficulty()), request.recentQuestionIntents(),
+                            request.constraints().repetitionIntent() == LearningActivityIntent.STANDARD
+                                    ? null : request.constraints().repetitionIntent().name()),
+                    evidencePackage, GroundingMode.valueOf(request.groundingMode().name()),
+                    AiOutputContract.QUESTION_GENERATION);
+        }
         switch (request.actionType()) {
             case UNDERSTAND, HINT, PREREQUISITE_SUPPORT -> {
                 taskType = AiTaskType.EXPLANATION;
@@ -134,7 +165,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                 promptId = PromptId.QUESTION_GENERATION_V2;
                 outputContract = AiOutputContract.QUESTION_GENERATION;
                 taskContext = new QuestionGenerationInput(
-                        request.objective(),
+                        questionObjective(request, request.constraints().retrievalActivityType() == RetrievalActivityType.MCQ),
                         request.targetDisplayName(),
                         map(request.constraints().retrievalActivityType()),
                         map(request.difficulty()),
@@ -148,7 +179,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                 promptId = PromptId.CONCEPT_CONNECTION_V2;
                 outputContract = AiOutputContract.CONCEPT_CONNECTION;
                 taskContext = new ConceptConnectionInput(
-                        request.targetDisplayName(), request.objective(), List.of());
+                        request.targetDisplayName(), questionObjective(request, false), List.of());
             }
             case APPLY -> {
                 taskType = AiTaskType.CONTEXTUAL_APPLICATION;
@@ -156,7 +187,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                 outputContract = AiOutputContract.CONTEXTUAL_APPLICATION;
                 taskContext = new ContextualApplicationInput(
                         request.targetDisplayName(),
-                        request.objective(),
+                        questionObjective(request, false),
                         map(request.constraints().applicationActivityLevel()));
             }
             default -> throw new IllegalArgumentException(
@@ -171,6 +202,27 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                 evidencePackage,
                 GroundingMode.valueOf(request.groundingMode().name()),
                 outputContract);
+    }
+
+    private static String questionObjective(Request request, boolean multipleChoice) {
+        String assessment = switch (request.actionType()) {
+            case RETRIEVE -> "Ask the learner to recall essential knowledge needed for this objective.";
+            case UNDERSTANDING_CHECK -> "Ask the learner to interpret, explain, or recognize a valid paraphrase of the concept.";
+            case CONNECT -> "Ask the learner to analyze a meaningful relationship or mechanism connecting concepts.";
+            case APPLY -> """
+                    Ask the learner to apply knowledge in a short clinical scenario. At the assigned difficulty,
+                    ask them to analyze findings or evaluate competing explanations when appropriate.
+                    Use the assigned application level: %s.""".formatted(request.constraints().applicationActivityLevel());
+            default -> throw new IllegalArgumentException("Action does not generate an assessment question");
+        };
+        String options = multipleChoice ? """
+                 Use one defensibly best answer and plausible distractors reflecting common confusions.
+                 Avoid cues from option position, length, wording, or grammar. Vary the correct option
+                 position across generated questions. In the explanation, explain why the best answer
+                 fits and address the reasoning behind the most plausible distractor.
+                """ : " Explain the reasoning behind the expected answer in the feedback.";
+        return request.objective() + "\nAssessment guidance (internal only, never reproduce in learner content): "
+                + assessment + "\n" + options.strip();
     }
 
     private static EvidencePackage evidencePackage(ActivityEvidencePort.Evidence evidence) {
@@ -218,7 +270,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
     private String serialize(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new IllegalStateException("validated AI result could not be serialized", exception);
         }
     }

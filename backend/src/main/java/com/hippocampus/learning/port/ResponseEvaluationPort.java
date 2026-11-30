@@ -34,7 +34,7 @@ public interface ResponseEvaluationPort {
         }
     }
 
-    enum Outcome { CORRECT, PARTIAL, INCORRECT, UNCERTAIN }
+    enum Outcome { CORRECT, INCORRECT }
 
     enum Certainty { SUFFICIENT, LIMITED }
 

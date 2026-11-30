@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
 import com.hippocampus.learning.domain.LearningActionConstraints;
@@ -33,6 +34,15 @@ import com.hippocampus.progress.domain.StudentAttempt;
 
 public class StudyMissionLearningStateAssembler {
 
+    private final boolean deterministicPilot;
+
+    public StudyMissionLearningStateAssembler() {
+        this(false);
+    }
+
+    public StudyMissionLearningStateAssembler(boolean deterministicPilot) {
+        this.deterministicPilot = deterministicPilot;
+    }
     public LearningState assembleForSubmission(
             StudyMission mission,
             LearningActivity current,
@@ -51,7 +61,7 @@ public class StudyMissionLearningStateAssembler {
         return assemble(mission, current, attempts, null, now);
     }
 
-    private static LearningState assemble(
+    private LearningState assemble(
             StudyMission mission,
             LearningActivity current,
             Map<UUID, List<StudentAttempt>> attempts,
@@ -71,7 +81,7 @@ public class StudyMissionLearningStateAssembler {
         EnumMap<EvidenceDimension, EvidenceStrength> evidence = new EnumMap<>(EvidenceDimension.class);
         List<RecentLearningActivity> recent = new ArrayList<>();
         mission.activities().stream()
-                .sorted(Comparator.comparingInt(LearningActivity::sequenceNumber).reversed())
+                .sorted(Comparator.comparingInt(LearningActivity::sequenceNumber))
                 .forEach(activity -> {
                     LearningObjective activityObjective = activity.id().equals(current.id())
                             ? currentObjective
@@ -81,14 +91,14 @@ public class StudyMissionLearningStateAssembler {
                                     "A mission activity has no valid learning objective.");
                     List<StudentAttempt> activityAttempts = attempts.getOrDefault(activity.id(), List.of());
                     activityAttempts.stream()
-                            .sorted(Comparator.comparingInt(StudentAttempt::attemptNumber).reversed())
+                            .sorted(Comparator.comparingInt(StudentAttempt::attemptNumber))
                             .forEach(attempt -> addHistory(
                                     recent, evidence, mission, currentObjective, activityObjective,
                                     activity, outcome(attempt.evaluationStatus())));
                     if (activity.id().equals(current.id()) && pendingOutcome != null) {
                         addHistory(
                                 recent, evidence, mission, currentObjective, activityObjective,
-                                activity, pendingOutcome);
+                                activity, RecordedAttemptOutcome.fromGrade(pendingOutcome));
                     }
                     if (activityAttempts.isEmpty()
                             && !(activity.id().equals(current.id()) && pendingOutcome != null)
@@ -109,7 +119,7 @@ public class StudyMissionLearningStateAssembler {
                 mission.id(), currentObjective.id(), conceptKey(currentObjective), MissionLifecycleState.ACTIVE,
                 mission.learningState(), new LearningEvidenceSnapshot(evidence),
                 sourceCapability(mission), new LearningTimeContext(available, remaining, age),
-                recent, false, constraintsFor(mission.groundingMode()));
+                recent, deterministicPilot, constraintsFor(mission.groundingMode()));
     }
 
     private static boolean isDurablePresentationCompletion(LearningActivity activity) {
@@ -140,7 +150,7 @@ public class StudyMissionLearningStateAssembler {
             LearningObjective currentObjective,
             LearningObjective activityObjective,
             LearningActivity activity,
-            AttemptOutcome outcome) {
+            RecordedAttemptOutcome outcome) {
         EvidenceDimension dimension = dimensionFor(activity.representedActionType());
         if (activityObjective.id().equals(currentObjective.id()) && dimension != null) {
             EvidenceStrength strength = strengthFor(outcome);
@@ -153,18 +163,14 @@ public class StudyMissionLearningStateAssembler {
         }
     }
 
-    private static AttemptOutcome outcome(String status) {
-        try {
-            return AttemptOutcome.valueOf(status);
-        } catch (IllegalArgumentException invalidStatus) {
-            return AttemptOutcome.INCORRECT;
-        }
+    private static RecordedAttemptOutcome outcome(String status) {
+        return RecordedAttemptOutcome.fromStored(status);
     }
 
-    private static EvidenceStrength strengthFor(AttemptOutcome outcome) {
+    private static EvidenceStrength strengthFor(RecordedAttemptOutcome outcome) {
         return switch (outcome) {
             case CORRECT -> EvidenceStrength.DEVELOPING;
-            case PARTIAL -> EvidenceStrength.WEAK;
+            case LEGACY_PARTIAL -> EvidenceStrength.WEAK;
             case INCORRECT -> EvidenceStrength.INSUFFICIENT;
         };
     }

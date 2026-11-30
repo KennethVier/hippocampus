@@ -37,6 +37,9 @@ import com.hippocampus.learning.port.StudyMissionSourcePresentationRepository;
 import com.hippocampus.learning.port.SubtopicRepository;
 import com.hippocampus.learning.port.TopicRepository;
 import com.hippocampus.progress.port.StudentAttemptRepository;
+import com.hippocampus.progress.domain.EvidenceProjector;
+import com.hippocampus.progress.port.EvidenceEventRepository;
+import com.hippocampus.progress.port.LearningEvidenceRepository;
 
 @AutoConfiguration(afterName =
         "com.hippocampus.materials.infrastructure.config.SourceReferenceConfiguration")
@@ -57,7 +60,9 @@ public class StudyMissionApplicationConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    LearningEngine learningEngine() {
+    LearningEngine learningEngine(
+            @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
+            boolean deterministicPilot) {
         EnumMap<LearningActionType, Integer> durations = new EnumMap<>(LearningActionType.class);
         for (LearningActionType actionType : LearningActionType.values()) {
             durations.put(actionType, 2);
@@ -70,7 +75,7 @@ public class StudyMissionApplicationConfiguration {
         return new LearningEngine(new LearningPolicyConfiguration(
                 2, 3, 4, 5, 2,
                 LearningPolicyConfiguration.V1_DUPLICATE_HISTORY_WINDOW,
-                durations));
+                durations), deterministicPilot);
     }
 
     @Bean
@@ -81,8 +86,16 @@ public class StudyMissionApplicationConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    StudyMissionLearningStateAssembler studyMissionLearningStateAssembler() {
-        return new StudyMissionLearningStateAssembler();
+    StudyMissionLearningStateAssembler studyMissionLearningStateAssembler(
+            @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
+            boolean deterministicPilot) {
+        return new StudyMissionLearningStateAssembler(deterministicPilot);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    EvidenceProjector evidenceProjector() {
+        return new EvidenceProjector();
     }
 
     @Bean
@@ -135,11 +148,14 @@ public class StudyMissionApplicationConfiguration {
     @Bean
     @Lazy
     @ConditionalOnMissingBean
-    @ConditionalOnBean(StudentAttemptRepository.class)
+    @ConditionalOnBean({StudentAttemptRepository.class, EvidenceEventRepository.class, LearningEvidenceRepository.class})
     PersistActivityResponse persistActivityResponse(
             StudyMissionRepository missions,
-            StudentAttemptRepository attempts) {
-        return new PersistActivityResponse(missions, attempts);
+            StudentAttemptRepository attempts,
+            EvidenceEventRepository evidenceEvents,
+            LearningEvidenceRepository learningEvidence,
+            EvidenceProjector evidenceProjector) {
+        return new PersistActivityResponse(missions, attempts, evidenceEvents, learningEvidence, evidenceProjector);
     }
 
     @Bean
@@ -153,20 +169,22 @@ public class StudyMissionApplicationConfiguration {
     @Lazy
     @ConditionalOnMissingBean
     @ConditionalOnBean({StudentAttemptRepository.class, ActivityResponseContractRepository.class,
-            ResponseEvaluationPort.class, PersistActivityResponse.class})
+            PersistActivityResponse.class})
     SubmitActivityResponseUseCase submitActivityResponseUseCase(
             CurrentUser currentUser,
             StudyMissionRepository missions,
             StudentAttemptRepository attempts,
             ActivityResponseContractRepository contracts,
-            ResponseEvaluationPort responseEvaluation,
+            org.springframework.beans.factory.ObjectProvider<ResponseEvaluationPort> responseEvaluation,
+            @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
+            boolean deterministicPilot,
             LearningEngine learningEngine,
             StudyMissionLearningStateAssembler learningStateAssembler,
             PersistActivityResponse persistence,
             Clock studyMissionClock) {
         return new SubmitActivityResponseUseCase(
-                currentUser, missions, attempts, contracts, responseEvaluation,
-                learningEngine, learningStateAssembler, persistence, studyMissionClock);
+                currentUser, missions, attempts, contracts, deterministicPilot ? null : responseEvaluation.getIfAvailable(),
+                learningEngine, learningStateAssembler, persistence, studyMissionClock, deterministicPilot);
     }
 
     @Bean

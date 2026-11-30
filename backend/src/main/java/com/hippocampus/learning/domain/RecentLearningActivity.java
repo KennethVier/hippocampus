@@ -11,7 +11,7 @@ public record RecentLearningActivity(
         LearningDifficulty difficulty,
         UUID sessionId,
         String templateSignature,
-        AttemptOutcome attemptOutcome,
+        RecordedAttemptOutcome attemptOutcome,
         LearningActivityIntent repetitionIntent,
         boolean validatedContent) {
 
@@ -51,7 +51,7 @@ public record RecentLearningActivity(
     }
 
     public boolean isUnsuccessfulAttempt() {
-        return attemptOutcome == AttemptOutcome.PARTIAL || attemptOutcome == AttemptOutcome.INCORRECT;
+        return attemptOutcome == RecordedAttemptOutcome.LEGACY_PARTIAL || attemptOutcome == RecordedAttemptOutcome.INCORRECT;
     }
 
     private static String requireNonBlank(String value, String fieldName) {

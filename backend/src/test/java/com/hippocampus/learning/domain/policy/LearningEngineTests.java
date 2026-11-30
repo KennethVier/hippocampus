@@ -7,7 +7,7 @@ import static com.hippocampus.learning.domain.LearningRationaleCodes.SOURCE_UNAV
 import static com.hippocampus.learning.domain.LearningRationaleCodes.TIME_LIMIT;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.hippocampus.learning.domain.AttemptOutcome;
+import com.hippocampus.learning.domain.RecordedAttemptOutcome;
 import com.hippocampus.learning.domain.ApplicationActivityLevel;
 import com.hippocampus.learning.domain.EvidenceDimension;
 import com.hippocampus.learning.domain.EvidenceStrength;
@@ -103,7 +103,7 @@ class LearningEngineTests {
                 LearningDifficulty.FOUNDATIONAL,
                 UUID.randomUUID(),
                 null,
-                AttemptOutcome.INCORRECT,
+                RecordedAttemptOutcome.INCORRECT,
                 LearningActivityIntent.STANDARD,
                 false);
         LearningState state = state(
@@ -381,7 +381,7 @@ class LearningEngineTests {
                 difficulty,
                 UUID.randomUUID(),
                 null,
-                AttemptOutcome.INCORRECT,
+                RecordedAttemptOutcome.INCORRECT,
                 LearningActivityIntent.STANDARD,
                 false);
     }

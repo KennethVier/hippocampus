@@ -114,7 +114,8 @@ public class GetStudyMissionUseCase {
             throw notFound();
         }
         return new CurrentActivity(
-                activity.id(), discriminator(activity.activityType()), activity.status(),
+                activity.id(), decoded instanceof GeneratedActivityContentDecoder.Retrieval
+                        ? "RETRIEVAL" : discriminator(activity.activityType()), activity.status(),
                 activity.difficulty() == null ? null : activity.difficulty().name(),
                 artifact.classification(), content(decoded), sources);
     }

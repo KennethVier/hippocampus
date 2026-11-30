@@ -4,7 +4,7 @@ Audience: Backend, architecture, AI, QA, security, and DevOps
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 19
-Last Updated: 2026-10-03
+Last Updated: 2026-11-03
 Owner: Project Hippocampus Team
 Prerequisites:
 - 10 - AI Architecture v1.1+
@@ -37,7 +37,7 @@ Scope: Spring Boot modular-monolith structure, package/module ownership,
   security integration, observability hooks, and testing seams.
 Status: Final
 Title: Backend Architecture
-Version: 1.0.2
+Version: 1.0.4
 ---
 
 # 19 - Backend Architecture
@@ -574,6 +574,47 @@ Updated StudyMission state
 
 only after AI evaluation has been validated if AI is required.
 
+### P7-09 binary reset (2026-11-03)
+
+New student-answer grades are `CORRECT` or `INCORRECT`; application-owned
+aggregation validates essential-concept coverage and evidence shape before
+grading. Correctness follows essential medically valid meaning, including
+equivalents, not exact wording. Preserve demonstrated concepts, missing
+knowledge, and actual misconceptions; feedback recognition supplies no partial
+score or mastery credit. The Learning Engine retains sequencing/progression.
+
+Unassessability is a non-graded operational failure: no `StudentAttempt`, activity
+completion, evidence update, or mission advancement. Valid unassessability must
+not be repaired into a fabricated grade. Malformed output retains bounded repair
+and original-contract revalidation. Keep AI/network work outside short write
+transactions and preserve ownership, stale-snapshot and duplicate protections.
+This reset does not implement Phase 8 evidence persistence from the conceptual
+transaction above.
+
+Read old `PARTIAL` attempts using a history-only compatibility representation
+such as `LEGACY_PARTIAL`, preserving `WEAK` evidence and unsuccessful-attempt
+behavior. Restrict new writes to binary grades; unknown historical outcomes
+fail explicitly rather than becoming `INCORRECT`. Preserve historical rows and
+artifacts without regrading. Baseline text evaluation statuses require no schema
+migration for this policy. Coordinate binary backend/frontend contracts and stop
+old writers at cutover. Disable invocation before rollback; restoring an old
+partial-grading writer requires separate explicit policy/release approval.
+
+[ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md) and the updated
+authority were ACCEPTED on 2026-11-03. The decision specifies one narrow
+default-unset `hippocampus.ai.response-evaluation.release-approved-prompt` pin
+at the existing production application/adapter entry point. Require an exact
+intended prompt-version match before production provider invocation. Missing,
+unknown, or mismatched approval fails closed without educational writes or
+historical-prompt fallback. A V6 task-level approval alone cannot enable V9.
+The release-owner record must bind the pin to fresh complete V9/Golden v7
+qualification and intended deployment configuration; material changes requiring
+requalification clear/withhold it. ADR-0008 eligibility and the existing router
+remain unchanged. With authority acceptance recorded, isolated testing may
+precede release approval; production activation/deployment and task completion remain gated by
+qualification, required validation, external implementation review, independent
+security review, and release acceptance. No runtime settings change here.
+
 ## Continue Presentation-Only Activity (ADR-0010)
 
 When a student clicks Continue on a presentation-only `UNDERSTAND` activity:
@@ -586,7 +627,7 @@ Updated LearningActivity (status = COMPLETED, completed_at)
 ```
 
 No `StudentAttempt` is persisted. No evidence is written.
-No synthetic `CORRECT`, `PARTIAL`, or `INCORRECT` outcome is produced.
+No synthetic `CORRECT` or `INCORRECT` outcome is produced.
 
 After that transaction commits, the application reconstructs learning state
 from the persisted mission and attempts. The Learning Engine decides the next
@@ -2308,6 +2349,14 @@ The frontend must preserve the product rule:
 ------------------------------------------------------------------------
 
 # 96. Revision History
+
+- **1.0.4 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
+- **1.0.3 — 2026-11-03 — Project Hippocampus Team:** Recorded binary submission,
+  explicit legacy history, unassessability and proposed V9 release protection;
+  no schema, runtime, transaction, or Phase 8 implementation changes.
 
   ----------------------------------------------------------------------------
   Version           Date              Author            Changes

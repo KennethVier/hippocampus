@@ -4,7 +4,7 @@ Audience: Architecture, AI, backend, QA, product, medical-education
 Authors: Project Hippocampus Team
 Created: 2026-08-23
 Document ID: 15
-Last Updated: 2026-08-24
+Last Updated: 2026-11-03
 Owner: Project Hippocampus Team
 Prerequisites:
 - 00 - Project Vision
@@ -32,7 +32,7 @@ Scope: Evaluation principles, datasets, rubrics, RAG evaluation,
   analysis, and MVP acceptance criteria.
 Status: Final
 Title: AI Evaluation Strategy
-Version: 1.0.2
+Version: 1.0.6
 ---
 
 # 15 - AI Evaluation Strategy
@@ -707,7 +707,7 @@ When AI evaluates an open-ended student response, test:
 
 -   Correct answer recognized
 -   Incorrect answer rejected
--   Partially correct answer handled proportionately
+-   Incomplete knowledge graded INCORRECT with demonstrated knowledge preserved
 -   Alternative valid wording accepted
 -   Minor grammar does not cause false failure
 -   Unsupported reasoning is not rewarded
@@ -732,20 +732,39 @@ create misleading learning evidence.
 
 ------------------------------------------------------------------------
 
-# 33. Partial-Credit Cases
+# 33. Binary Grading and Concept-Evidence Cases
 
 Golden cases should include:
 
 -   Fully correct
 -   Correct but differently worded
--   Partially correct
+-   Incomplete essential requirements with independently demonstrated knowledge
 -   Correct conclusion with wrong reasoning
 -   Incorrect
 -   Off-topic
 -   Uncertain but reasonable
 -   Empty response
 
-This tests whether evaluation is nuanced rather than binary by default.
+New student-answer grades are exactly `CORRECT` and `INCORRECT`. Assess essential
+medical meaning rather than exact words: all essential requirements must be
+demonstrated for `CORRECT`; an essential omission or material medical error makes
+an assessable answer `INCORRECT`. Preserve structured correct/missing concepts
+and actual learner-demonstrated misconceptions, with medically correct feedback.
+Recognition in feedback is not fractional scoring, an intermediate grade, or
+mastery/progression credit. The Learning Engine retains educational authority.
+
+Separate learner hesitation from evaluator unassessability. A complete hesitant
+answer may be `CORRECT`; a clearly incomplete one is `INCORRECT`. Unsafe
+assessment produces a non-graded operational failure with no attempt, activity
+completion, evidence update, or advancement. Empty submission retains input
+rejection. Structural success cannot prove these semantic requirements.
+
+The accepted product direction and compatibility/release protections are
+recorded in [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md), ACCEPTED
+with the updated authority on 2026-11-03. Acceptance does not grant production
+activation or qualification approval.
+Historical `PARTIAL` records retain their original interpretation; historical
+qualification results must not be rewritten under this new rubric.
 
 ------------------------------------------------------------------------
 
@@ -1820,7 +1839,7 @@ The following are approved for v1:
 11. STRICT_SOURCE, SOURCE_FIRST, and GENERAL_KNOWLEDGE are tested
     separately.
 12. Question generation requires source support and objective alignment.
-13. Open-ended response evaluation is tested against correct, partial,
+13. Open-ended response evaluation is tested against correct, incomplete,
     alternative, and incorrect answers.
 14. False-positive correctness is explicitly measured.
 15. Contextualized application is evaluated for medical plausibility and
@@ -1982,7 +2001,80 @@ configuration may mark the task approved.
 
 ------------------------------------------------------------------------
 
+## ADR-0011 Alignment (2026-10-08)
+
+[ADR-0011](adr/ADR-0011-layered-p7-09-response-evaluation-qualification.md)
+defines P7-09 qualification as four layers: deterministic production-contract
+validation, deterministic curated semantic regressions, small quota-aware live
+provider qualification, and explicitly recorded human semantic review of actual
+outputs against the versioned Golden rubric. Contract success alone does not
+grant semantic approval; the closed grammar is not the sole live semantic
+authority. The original v5 nine-case response-evaluation set remains historical
+evidence. The binary-reset target is V9 / self-contained Golden v7 under
+accepted [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md); review its
+complete required set, retain the qualification/configuration identity and case
+artifacts, and record semantic PASS, FAIL, or PENDING with reviewer/adjudication evidence.
+Unresolved failures or pending reviews block qualification. Material changes
+invalidate prior approval as specified in the ADR. Repeated-sampling and new
+numeric acceptance thresholds remain unresolved pending benchmark-driven
+decisions. Existing release gates and ADR-0008 remain in force; no LLM judge or
+new provider dependency is introduced.
+
+The automated Maven live evidence-collection run may succeed while required
+human semantic review and overall qualification remain PENDING, provided all
+machine-verifiable execution, contract, configuration, and report requirements
+pass. Matcher misses remain diagnostics. Evidence-collection success is not
+Golden approval and cannot authorize ADR-0008 evaluation-approved routing.
+Objective automated failures still fail the Maven run; human semantic FAIL
+remains overall qualification FAIL even if evidence collection succeeded.
+
+### Binary-reset qualification and release protection (2026-11-03)
+
+Create fresh identity-bound evidence for `RESPONSE_EVALUATION_V9` and a
+self-contained Golden v7 response-evaluation resource. Preserve Golden v1-v6,
+frozen V1-V8 prompts, original human decisions, retained outputs/reports, and
+prior fingerprints. Do not copy an old semantic approval to the new rubric,
+schema, aggregation/repair, prompt, or configuration identity. Retain Layer 1
+contract checks, Layer 2 curated regressions, Layer 3 quota-aware live evidence,
+and Layer 4 independent human semantic review/adjudication, including qualified
+medical review where required. Every required case must satisfy ADR-0011;
+unresolved FAIL/PENDING and applicable release blockers still prevent approval.
+
+The Provider Router's existing task-level `evaluationApprovedTasks` is not a
+V9 release approval. Accepted ADR-0012 specifies only a default-unset production
+`hippocampus.ai.response-evaluation.release-approved-prompt` pin, checked for an
+exact intended prompt-version match before invocation. Release-owner approval
+must reference the complete V9/v7 qualification fingerprint and intended
+deployment configuration; clear/withhold the pin when material changes require
+requalification. No historical-prompt fallback may bypass it. Existing ADR-0008
+candidate eligibility remains necessary and unchanged.
+
+Authority acceptance was recorded on 2026-11-03; V9 can be tested in isolation
+before release approval. Production activation, deployment of the binary reset, and P7-09
+completion require fresh qualification, user/CI validation, external actual-diff
+implementation review, independent security review, and applicable release-owner
+acceptance. Neither this documentation stage nor successful evidence collection
+grants those approvals. Existing numeric reviewer quality rubrics remain AI
+quality measures, not student-answer scores; no new numeric thresholds are set.
+
+------------------------------------------------------------------------
+
 # 91. Revision History
+
+- **1.0.6 — 2026-11-03 — Project Hippocampus Team:** Reconciled active
+  ADR-0012 references with formal acceptance on 2026-11-03; historical entries
+  and independent qualification/production release gates remain unchanged.
+
+- **1.0.5 — 2026-11-03 — Project Hippocampus Team:** Recorded binary grading,
+  V9/Golden v7 target and proposed release pin; preserved ADR-0011 layers and
+  frozen historical evidence. ADR-0012 acceptance and release gates remain open.
+
+- **1.0.4 — 2026-10-08 — Project Hippocampus Team:** Clarified ADR-0011 evidence
+  collection success versus semantic review and Golden qualification approval.
+
+- **1.0.3 — 2026-10-08 — Project Hippocampus Team:** Aligned P7-09 layered
+  qualification, human review, evidence retention, and approval invalidation
+  with accepted ADR-0011; preserved existing quality and routing gates.
 
   ------------------------------------------------------------------------
   Version           Date              Author            Changes

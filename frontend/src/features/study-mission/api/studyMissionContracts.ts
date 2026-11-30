@@ -106,7 +106,7 @@ export const studyMissionSchema = z.strictObject({
 export const activitySubmissionSchema = z.strictObject({
   missionId: z.uuid(),
   activityId: z.uuid(),
-  outcome: nonEmpty,
+  outcome: z.enum(['CORRECT', 'INCORRECT']),
   correctConcepts: z.array(nonEmpty),
   missingConcepts: z.array(nonEmpty),
   misconceptions: z.array(nonEmpty),

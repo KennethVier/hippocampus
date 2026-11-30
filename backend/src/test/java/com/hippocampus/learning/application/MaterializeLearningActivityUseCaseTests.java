@@ -40,7 +40,7 @@ import com.hippocampus.learning.port.ActivityEvidencePort;
 import com.hippocampus.learning.port.GeneratedArtifactRepository;
 import com.hippocampus.learning.port.StudyMissionRepository;
 import com.hippocampus.learning.infrastructure.persistence.JsonActivityResponseContractRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.hippocampus.shared.application.error.ApplicationNotFoundException;
 
 class MaterializeLearningActivityUseCaseTests {

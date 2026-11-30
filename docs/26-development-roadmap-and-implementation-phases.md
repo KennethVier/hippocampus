@@ -886,6 +886,12 @@ Study Missions remain the organizing learning mechanism.
 
 A student can complete a full source-grounded Study Mission.
 
+For the initial private MVP, demonstrate this exit criterion with supported
+deterministically graded activities. Phase 8 depends on eligible P7-05 attempts
+and the existing Learning Engine progression path. P7-09 qualification is
+deferred from this milestone under [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--initial-private-mvp-deferral).
+
+
 ## Milestone
 
 **M3 --- First Hippocampus**
@@ -1873,3 +1879,8 @@ Hippocampus v1.0 Source of Truth
 **Reviewed By:** Project Hippocampus Team
 
 **Approved By:** Project Hippocampus Team
+
+
+## Private MVP decision — 2026-11-30
+
+The reduced Phase 7 path retains all stages and uses deterministic MCQs for Retrieve, Understanding Check, Connect, and Apply. After demonstration of the complete mission, reconcile P8-01 through P8-03 from PRs #223–225. Their former P7-09-dependent merge restrictions are superseded by ADR-0012 for this scope.
