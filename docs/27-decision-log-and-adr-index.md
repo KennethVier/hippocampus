@@ -4,7 +4,7 @@ Audience: Product, architecture, backend, frontend, AI/RAG, DevOps,
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 27
-Last Updated: 2026-11-30
+Last Updated: 2026-12-01
 Owner: Project Hippocampus Team
 Prerequisites:
 - README
@@ -24,7 +24,7 @@ Scope: Decision authority, decision categories, ADR lifecycle, ADR
   Source-of-Truth freeze procedure.
 Status: Final
 Title: Decision Log / ADR Index
-Version: 1.0.16
+Version: 1.0.17
 ---
 
 # 27 - Decision Log / ADR Index
@@ -1923,3 +1923,7 @@ Phase 0 — Engineering Foundation
 ## Private MVP decision — 2026-11-30
 
 ADR-0014, ADR-0015, and ADR-0016 are the renumbered Phase 8 branch decisions for PRs #223–225. The current ADR-0012 amendment supersedes their historical merge restrictions within the approved private MVP scope.
+
+## Review mission lifecycle decision — 2026-12-01
+
+[ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md) (ACCEPTED by the product owner) clarifies Document 18: an IN_PROGRESS review is CANCELLED atomically when its linked StudyMission stops. Pause/resume preserve the review; genuine completion completes it. Existing ReviewPolicy cancellation rules and evidence provenance are unchanged. Implementation belongs to P8-08; this decision alone grants no implementation, validation, or merge claim.
