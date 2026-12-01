@@ -2216,7 +2216,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Database
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Persist explainable review queue.
 - **Build:** Implement review_records/review_evidence_links and optional mission linkage.
 - **How it works:** Review reason always traceable to evidence.
@@ -2225,7 +2225,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Due review items have evidence basis.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 18
-- **Evidence / link:** _To be recorded during implementation_
+- **Evidence / link:** Focused validation passed in `FlywayMigrationApplicationTests` (13 tests, 0 failures, 0 errors, 0 skipped), covering fresh migration, second startup, V27-to-V28 upgrade, and review provenance. Independent implementation review and independent scoped security review passed, as reported by the user. Full backend validation is deferred to GitHub CI.
 - **Notes / blockers:** _None_
 
 ## P8-07 — Implement ReviewPolicy

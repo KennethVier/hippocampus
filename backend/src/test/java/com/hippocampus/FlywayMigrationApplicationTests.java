@@ -3,8 +3,10 @@ package com.hippocampus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,11 @@ import org.postgresql.util.PSQLException;
 import com.hippocampus.testing.PostgresIntegrationTestSupport;
 
 class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
+
+    private static final String REVIEW_OBSERVED_AT = "2026-01-01 09:00:00+00";
+    private static final String REVIEW_DUE_AT = "2026-01-02 09:00:00+00";
+    private static final String REVIEW_LATER_AT = "2026-01-03 09:00:00+00";
+    private static final String REVIEW_OBSERVED_SQL = "TIMESTAMPTZ '" + REVIEW_OBSERVED_AT + "'";
 
     @BeforeEach
     void resetDatabase() throws SQLException {
@@ -66,11 +73,13 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("25");
         assertSuccessfulFlywayVersion("26");
         assertSuccessfulFlywayVersion("27");
+        assertSuccessfulFlywayVersion("28");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
         assertLearningEvidenceSchema();
         assertContextualEvidenceSchema();
+        assertReviewSchema();
         assertSpringSessionSchema();
         assertUsersColumnsMatchContract();
         assertUsersPrimaryKey();
@@ -120,11 +129,13 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("25");
         assertSuccessfulFlywayVersion("26");
         assertSuccessfulFlywayVersion("27");
+        assertSuccessfulFlywayVersion("28");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
         assertLearningEvidenceSchema();
         assertContextualEvidenceSchema();
+        assertReviewSchema();
         assertSpringSessionSchema();
         assertLearningOrganizationSchema();
         assertMaterialFoundationSchema();
@@ -230,7 +241,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
                     """.formatted(projectionId, activity.userId(), activity.topicId()));
         }
 
-        try (var context = startMigrationApplication()) {
+        try (var context = startMigrationApplicationAtTarget("27")) {
             assertThat(context.isActive()).isTrue();
         }
         assertSuccessfulFlywayVersion("27");
@@ -255,6 +266,311 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
             assertMisconceptionPersistence(
                     statement, activity, firstEventId, lastEventId, otherOwnerEventId, otherTopicEventId);
             assertReflectionPersistence(statement, otherOwner, activity.userId(), otherMissionId);
+        }
+    }
+
+    @Test
+    void v28PreservesV27MissionsAttemptsAndEvidence() throws Exception {
+        try (var context = startMigrationApplicationAtTarget("27")) {
+            assertThat(context.isActive()).isTrue();
+        }
+        MigrationActivity activity = insertMigrationActivity("RETRIEVE", true, REVIEW_OBSERVED_SQL);
+        List<String> preservedTables = List.of("study_missions", "student_attempts", "evidence_events",
+                "learning_evidence", "misconception_evidence", "reflection_evidence");
+        var before = new ArrayList<String>();
+        try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
+            UUID eventId = insertRetrievalEvidence(statement, activity, 1);
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO learning_evidence (id, user_id, topic_id, evidence_dimension, state,
+                        supporting_event_count, last_observed_at, updated_at)
+                    VALUES ('%s', '%s', '%s', 'RETRIEVAL', 'INSUFFICIENT_EVIDENCE', 1, '%s', '%s')
+                    """.formatted(UUID.randomUUID(), activity.userId(), activity.topicId(),
+                    REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO misconception_evidence (id, user_id, topic_id, description, status,
+                        first_observed_event_id, last_observed_event_id, first_observed_at, last_observed_at,
+                        created_at, updated_at)
+                    VALUES ('%s', '%s', '%s', 'Confused the posterior cord with a terminal branch.', 'POSSIBLE',
+                        '%s', '%s', '%s', '%s', '%s', '%s')
+                    """.formatted(UUID.randomUUID(), activity.userId(), activity.topicId(), eventId, eventId,
+                    REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO reflection_evidence (id, user_id, study_mission_id, remaining_confusion, created_at)
+                    VALUES ('%s', '%s', '%s', 'Still unsure about the posterior cord.', '%s')
+                    """.formatted(UUID.randomUUID(), activity.userId(), activity.missionId(), REVIEW_OBSERVED_AT)))
+                    .isOne();
+            for (String table : preservedTables) {
+                before.add(singleLegacyRow(statement, table));
+            }
+        }
+
+        try (var context = startMigrationApplication()) {
+            assertThat(context.isActive()).isTrue();
+        }
+        assertSuccessfulFlywayVersion("28");
+        assertNoFailedFlywayMigration();
+        try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
+            var after = new ArrayList<String>();
+            for (String table : preservedTables) {
+                after.add(singleLegacyRow(statement, table));
+            }
+            assertThat(after).containsExactlyElementsOf(before);
+            try (var rows = statement.executeQuery("SELECT review_record_id FROM study_missions")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getObject(1)).isNull();
+                assertThat(rows.next()).isFalse();
+            }
+            try (var rows = statement.executeQuery("""
+                    SELECT (SELECT count(*) FROM review_records), (SELECT count(*) FROM review_evidence_links)
+                    """)) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getLong(1)).isZero();
+                assertThat(rows.getLong(2)).isZero();
+            }
+        }
+    }
+
+    @Test
+    void reviewRecordsEnforceVocabularyAndOptionalSubtopicScope() throws Exception {
+        try (var context = startMigrationApplication()) {
+            assertThat(context.isActive()).isTrue();
+        }
+        MigrationActivity activity = insertMigrationActivity("RETRIEVE", true, REVIEW_OBSERVED_SQL);
+        try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
+            MigrationActivity otherTopic = insertActivityInAnotherTopic(statement, activity);
+            UUID subtopicId = insertReviewSubtopic(statement, activity.topicId());
+            UUID otherSubtopicId = insertReviewSubtopic(statement, otherTopic.topicId());
+            UUID completedReview = UUID.randomUUID();
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO review_records (id, user_id, topic_id, subtopic_id, concept_key, status, priority,
+                        reason_code, eligible_at, scheduled_at, completed_at, created_at, updated_at)
+                    VALUES ('%s', '%s', '%s', '%s', 'posterior-cord', 'COMPLETED', 'LOW',
+                        'RETRIEVAL_OBSERVED', '%s', '%s', '%s', '%s', '%s')
+                    """.formatted(completedReview, activity.userId(), activity.topicId(), subtopicId,
+                    REVIEW_DUE_AT, REVIEW_DUE_AT, REVIEW_LATER_AT, REVIEW_OBSERVED_AT, REVIEW_LATER_AT))).isOne();
+            UUID pendingReview = insertReview(statement, activity, "PENDING", REVIEW_DUE_AT);
+            insertReview(statement, activity, "IN_PROGRESS", REVIEW_DUE_AT);
+            insertReview(statement, activity, "CANCELLED", REVIEW_DUE_AT);
+            try (var rows = statement.executeQuery("""
+                    SELECT id, subtopic_id, concept_key, scheduled_at, completed_at
+                    FROM review_records WHERE id IN ('%s', '%s') ORDER BY status
+                    """.formatted(completedReview, pendingReview))) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getObject("id", UUID.class)).isEqualTo(completedReview);
+                assertThat(rows.getObject("subtopic_id", UUID.class)).isEqualTo(subtopicId);
+                assertThat(rows.getString("concept_key")).isEqualTo("posterior-cord");
+                assertThat(rows.getObject("scheduled_at", OffsetDateTime.class))
+                        .isEqualTo(OffsetDateTime.parse("2026-01-02T09:00:00Z"));
+                assertThat(rows.getObject("completed_at", OffsetDateTime.class))
+                        .isEqualTo(OffsetDateTime.parse("2026-01-03T09:00:00Z"));
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getObject("id", UUID.class)).isEqualTo(pendingReview);
+                assertThat(rows.getObject("subtopic_id")).isNull();
+                assertThat(rows.getString("concept_key")).isNull();
+                assertThat(rows.getObject("scheduled_at")).isNull();
+                assertThat(rows.getObject("completed_at")).isNull();
+                assertThat(rows.next()).isFalse();
+            }
+
+            String updateReview = "UPDATE review_records SET %s WHERE id = '" + pendingReview + "'";
+            assertThat(statement.executeUpdate(updateReview.formatted("priority = 'HIGH'"))).isOne();
+            assertSqlConstraint(statement, updateReview.formatted("status = 'UNKNOWN'"),
+                    "23514", "chk_review_records_status");
+            assertSqlConstraint(statement, updateReview.formatted("priority = 'URGENT'"),
+                    "23514", "chk_review_records_priority");
+            for (String blankReason : List.of("''", "E'  \t\n\r'")) {
+                assertSqlConstraint(statement, updateReview.formatted("reason_code = " + blankReason),
+                        "23514", "chk_review_records_reason_code");
+            }
+            assertSqlState(statement, updateReview.formatted("reason_code = NULL"), "23502");
+            assertSqlConstraint(statement, updateReview.formatted("subtopic_id = '" + otherSubtopicId + "'"),
+                    "23503", "fk_review_records_subtopic_same_topic");
+        }
+    }
+
+    @Test
+    void reviewLinksAndMissionAssociationsPreserveOwnershipAndEvidenceHistory() throws Exception {
+        try (var context = startMigrationApplication()) {
+            assertThat(context.isActive()).isTrue();
+        }
+        MigrationActivity activity = insertMigrationActivity("RETRIEVE", true, REVIEW_OBSERVED_SQL);
+        MigrationActivity otherOwner = insertMigrationActivity("RETRIEVE", true, REVIEW_OBSERVED_SQL);
+        try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
+            MigrationActivity otherTopic = insertActivityInAnotherTopic(statement, activity);
+            UUID firstEvent = insertRetrievalEvidence(statement, activity, 1);
+            UUID secondEvent = insertRetrievalEvidence(statement, activity, 2);
+            UUID otherOwnerEvent = insertRetrievalEvidence(statement, otherOwner, 1);
+            UUID otherTopicEvent = insertRetrievalEvidence(statement, otherTopic, 1);
+            UUID review = insertReview(statement, activity, "AVAILABLE", REVIEW_DUE_AT);
+            UUID foreignReview = insertReview(statement, otherOwner, "AVAILABLE", REVIEW_DUE_AT);
+            UUID futureReview = insertReview(statement, activity, "AVAILABLE", REVIEW_LATER_AT);
+            UUID cancelledReview = insertReview(statement, activity, "CANCELLED", REVIEW_DUE_AT);
+            UUID missionReview = insertReview(statement, activity, "PENDING", REVIEW_DUE_AT);
+            insertReview(statement, activity, "AVAILABLE", REVIEW_DUE_AT); // No supporting evidence.
+
+            String firstLink = reviewLinkInsert(activity, review, firstEvent);
+            assertThat(statement.executeUpdate(firstLink)).isOne();
+            assertThat(statement.executeUpdate(reviewLinkInsert(activity, review, secondEvent))).isOne();
+            assertThat(statement.executeUpdate(reviewLinkInsert(otherOwner, foreignReview, otherOwnerEvent))).isOne();
+            assertThat(statement.executeUpdate(reviewLinkInsert(activity, futureReview, firstEvent))).isOne();
+            assertThat(statement.executeUpdate(reviewLinkInsert(activity, cancelledReview, firstEvent))).isOne();
+            assertSqlConstraint(statement, firstLink, "23505", "pk_review_evidence_links");
+            assertSqlConstraint(statement, reviewLinkInsert(activity, UUID.randomUUID(), firstEvent),
+                    "23503", "fk_review_evidence_links_review");
+            assertSqlConstraint(statement, reviewLinkInsert(otherOwner, review, otherOwnerEvent),
+                    "23503", "fk_review_evidence_links_review");
+            assertSqlConstraint(statement, reviewLinkInsert(otherTopic, review, otherTopicEvent),
+                    "23503", "fk_review_evidence_links_review");
+            for (UUID invalidEvent : List.of(UUID.randomUUID(), otherOwnerEvent, otherTopicEvent)) {
+                assertSqlConstraint(statement, reviewLinkInsert(activity, review, invalidEvent),
+                        "23503", "fk_review_evidence_links_event");
+            }
+
+            UUID ordinaryMission = UUID.randomUUID();
+            assertThat(statement.executeUpdate("""
+                    INSERT INTO study_missions (id, user_id, topic_id, status, grounding_mode, created_at, updated_at)
+                    VALUES ('%s', '%s', '%s', 'PLANNED', 'STRICT_SOURCE', '%s', '%s')
+                    """.formatted(ordinaryMission, activity.userId(), activity.topicId(),
+                    REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+            for (UUID invalidMission : List.of(otherOwner.missionId(), otherTopic.missionId())) {
+                assertSqlConstraint(statement, associateReviewWithMission(invalidMission, missionReview),
+                        "23503", "fk_study_missions_review_record");
+            }
+            assertSqlConstraint(statement, associateReviewWithMission(activity.missionId(), UUID.randomUUID()),
+                    "23503", "fk_study_missions_review_record");
+            assertThat(statement.executeUpdate(associateReviewWithMission(activity.missionId(), missionReview))).isOne();
+            assertSqlConstraint(statement, associateReviewWithMission(ordinaryMission, missionReview),
+                    "23505", "uq_study_missions_review_record");
+            assertRestrictedDelete(statement, "review_records", missionReview, "fk_study_missions_review_record");
+            assertRestrictedDelete(statement, "review_records", review, "fk_review_evidence_links_review");
+            assertRestrictedDelete(statement, "evidence_events", firstEvent, "fk_review_evidence_links_event");
+            try (var rows = statement.executeQuery("""
+                    SELECT review_record_id, status FROM study_missions
+                    WHERE id IN ('%s', '%s') ORDER BY status
+                    """.formatted(activity.missionId(), ordinaryMission))) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString("status")).isEqualTo("ACTIVE");
+                assertThat(rows.getObject("review_record_id", UUID.class)).isEqualTo(missionReview);
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString("status")).isEqualTo("PLANNED");
+                assertThat(rows.getObject("review_record_id")).isNull();
+                assertThat(rows.next()).isFalse();
+            }
+
+            assertDueReviewIds(connection, activity.userId(), review);
+            assertDueReviewIds(connection, otherOwner.userId(), foreignReview);
+        }
+    }
+
+    private static String singleLegacyRow(Statement statement, String table) throws SQLException {
+        // Ignore V28's new column so the same snapshot works on both sides of the upgrade.
+        try (var rows = statement.executeQuery("SELECT to_jsonb(r) - 'review_record_id' FROM " + table + " r")) {
+            assertThat(rows.next()).as("%s contains its legacy row", table).isTrue();
+            String snapshot = rows.getString(1);
+            assertThat(rows.next()).as("%s contains only its legacy row", table).isFalse();
+            return snapshot;
+        }
+    }
+
+    private static void assertSqlConstraint(Statement statement, String sql, String state, String constraint) {
+        assertThatThrownBy(() -> statement.executeUpdate(sql))
+                .isInstanceOfSatisfying(PSQLException.class, exception -> {
+                    assertThat(exception.getSQLState()).isEqualTo(state);
+                    var serverError = exception.getServerErrorMessage();
+                    assertThat(serverError).isNotNull();
+                    assertThat(serverError.getConstraint()).isEqualTo(constraint);
+                });
+    }
+
+    private static MigrationActivity insertActivityInAnotherTopic(Statement statement, MigrationActivity activity)
+            throws SQLException {
+        UUID topicId = UUID.randomUUID();
+        UUID missionId = UUID.randomUUID();
+        UUID activityId = UUID.randomUUID();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO topics (id, subject_id, name, status, created_at, updated_at)
+                VALUES ('%s', '%s', 'Another topic', 'ACTIVE', '%s', '%s')
+                """.formatted(topicId, activity.subjectId(), REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO study_missions (id, user_id, topic_id, status, grounding_mode, created_at, updated_at)
+                VALUES ('%s', '%s', '%s', 'ACTIVE', 'STRICT_SOURCE', '%s', '%s')
+                """.formatted(missionId, activity.userId(), topicId, REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO learning_activities (id, study_mission_id, activity_type, represented_action_type,
+                    status, sequence_number, created_at)
+                VALUES ('%s', '%s', 'RETRIEVE', 'RETRIEVE', 'COMPLETED', 1, '%s')
+                """.formatted(activityId, missionId, REVIEW_OBSERVED_AT))).isOne();
+        return new MigrationActivity(activity.userId(), activity.subjectId(), topicId, missionId, activityId);
+    }
+
+    private static UUID insertReviewSubtopic(Statement statement, UUID topicId) throws SQLException {
+        UUID subtopicId = UUID.randomUUID();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO subtopics (id, topic_id, name, status, created_at, updated_at)
+                VALUES ('%s', '%s', 'Review subtopic', 'ACTIVE', '%s', '%s')
+                """.formatted(subtopicId, topicId, REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        return subtopicId;
+    }
+
+    private static UUID insertRetrievalEvidence(Statement statement, MigrationActivity activity, int attemptNumber)
+            throws SQLException {
+        UUID attemptId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO student_attempts (id, user_id, learning_activity_id, attempt_number, response_text,
+                    submitted_at, evaluation_status, deterministic_result, created_at)
+                VALUES ('%s', '%s', '%s', %d, 'option-b', '%s', 'INCORRECT', 'INCORRECT', '%s')
+                """.formatted(attemptId, activity.userId(), activity.activityId(), attemptNumber,
+                REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO evidence_events (id, user_id, topic_id, student_attempt_id, learning_activity_id,
+                    event_type, outcome, occurred_at, created_at)
+                VALUES ('%s', '%s', '%s', '%s', '%s', 'RETRIEVAL_ATTEMPT', 'INCORRECT', '%s', '%s')
+                """.formatted(eventId, activity.userId(), activity.topicId(), attemptId, activity.activityId(),
+                REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        return eventId;
+    }
+
+    private static UUID insertReview(Statement statement, MigrationActivity activity, String status, String eligibleAt)
+            throws SQLException {
+        UUID reviewId = UUID.randomUUID();
+        assertThat(statement.executeUpdate("""
+                INSERT INTO review_records (id, user_id, topic_id, status, priority, reason_code,
+                    eligible_at, created_at, updated_at)
+                VALUES ('%s', '%s', '%s', '%s', 'MEDIUM', 'RETRIEVAL_OBSERVED', '%s', '%s', '%s')
+                """.formatted(reviewId, activity.userId(), activity.topicId(), status,
+                eligibleAt, REVIEW_OBSERVED_AT, REVIEW_OBSERVED_AT))).isOne();
+        return reviewId;
+    }
+
+    private static String reviewLinkInsert(MigrationActivity activity, UUID reviewId, UUID eventId) {
+        return """
+                INSERT INTO review_evidence_links (review_record_id, evidence_event_id, user_id, topic_id)
+                VALUES ('%s', '%s', '%s', '%s')
+                """.formatted(reviewId, eventId, activity.userId(), activity.topicId());
+    }
+
+    private static String associateReviewWithMission(UUID missionId, UUID reviewId) {
+        return "UPDATE study_missions SET review_record_id = '" + reviewId + "' WHERE id = '" + missionId + "'";
+    }
+
+    private static void assertDueReviewIds(Connection connection, UUID ownerId, UUID expectedReview)
+            throws SQLException {
+        try (var query = connection.prepareStatement("""
+                SELECT r.id
+                FROM review_records r
+                JOIN topics t ON t.id = r.topic_id
+                JOIN subjects s ON s.id = t.subject_id AND s.user_id = r.user_id
+                WHERE s.user_id = ? AND r.status = 'AVAILABLE' AND r.eligible_at <= CAST(? AS timestamptz)
+                  AND EXISTS (SELECT 1 FROM review_evidence_links l WHERE l.review_record_id = r.id)
+                """)) {
+            query.setObject(1, ownerId);
+            query.setString(2, REVIEW_DUE_AT);
+            try (var rows = query.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getObject("id", UUID.class)).isEqualTo(expectedReview);
+                assertThat(rows.next()).isFalse();
+            }
         }
     }
 
@@ -345,13 +661,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
     private static void assertRestrictedDelete(Statement statement, String table, UUID id, String constraint)
             throws SQLException {
         String target = table + " WHERE id = '" + id + "'";
-        assertThatThrownBy(() -> statement.executeUpdate("DELETE FROM " + target))
-                .isInstanceOfSatisfying(PSQLException.class, exception -> {
-                    assertThat(exception.getSQLState()).isEqualTo("23001");
-                    var serverError = exception.getServerErrorMessage();
-                    assertThat(serverError).isNotNull();
-                    assertThat(serverError.getConstraint()).isEqualTo(constraint);
-                });
+        assertSqlConstraint(statement, "DELETE FROM " + target, "23001", constraint);
         try (var rows = statement.executeQuery("SELECT id FROM " + target)) {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getObject("id", UUID.class)).isEqualTo(id);
@@ -771,6 +1081,8 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
                     "processing_jobs",
                     "provider_usage_records",
                     "reflection_evidence",
+                    "review_evidence_links",
+                    "review_records",
                     "source_references",
                     "spring_session",
                     "spring_session_attributes",
@@ -941,6 +1253,62 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertNoCheckConstraints(reflection);
     }
 
+    private static void assertReviewSchema() throws SQLException {
+        String reviews = "review_records";
+        assertColumnsMatch(reviews, Map.ofEntries(
+                Map.entry("id", "uuid:NO"),
+                Map.entry("user_id", "uuid:NO"),
+                Map.entry("topic_id", "uuid:NO"),
+                Map.entry("subtopic_id", "uuid:YES"),
+                Map.entry("concept_key", "character varying:YES"),
+                Map.entry("status", "character varying:NO"),
+                Map.entry("priority", "character varying:NO"),
+                Map.entry("reason_code", "character varying:NO"),
+                Map.entry("eligible_at", "timestamp with time zone:NO"),
+                Map.entry("scheduled_at", "timestamp with time zone:YES"),
+                Map.entry("completed_at", "timestamp with time zone:YES"),
+                Map.entry("created_at", "timestamp with time zone:NO"),
+                Map.entry("updated_at", "timestamp with time zone:NO")));
+        assertColumnDefaultsMatch(reviews, Map.of());
+        assertNamedConstraint(reviews, "pk_review_records", "PRIMARY KEY (id)", null);
+        assertNamedConstraint(reviews, "uq_review_records_id_user_topic", "UNIQUE (id, user_id, topic_id)", null);
+        assertNamedConstraint(reviews, "fk_review_records_user",
+                "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT", "r");
+        assertNamedConstraint(reviews, "fk_review_records_topic",
+                "FOREIGN KEY (topic_id) REFERENCES topics(id) ON DELETE RESTRICT", "r");
+        assertNamedConstraint(reviews, "fk_review_records_subtopic_same_topic",
+                "FOREIGN KEY (subtopic_id, topic_id) REFERENCES subtopics(id, topic_id) ON DELETE RESTRICT", "r");
+        assertConstraintCount(reviews, "FOREIGN KEY", 3);
+        assertCheckConstraintContains(reviews, "chk_review_records_status",
+                "'PENDING'", "'AVAILABLE'", "'IN_PROGRESS'", "'COMPLETED'", "'CANCELLED'");
+        assertCheckConstraintContains(reviews, "chk_review_records_priority", "'HIGH'", "'MEDIUM'", "'LOW'");
+        assertCheckConstraintContains(reviews, "chk_review_records_reason_code", "~", "[^[:space:]]");
+        assertIndex(reviews, "idx_review_records_user_status_eligible_at", false, "(user_id, status, eligible_at)");
+
+        String links = "review_evidence_links";
+        assertColumnsMatch(links, Map.of(
+                "review_record_id", "uuid:NO",
+                "evidence_event_id", "uuid:NO",
+                "user_id", "uuid:NO",
+                "topic_id", "uuid:NO"));
+        assertColumnDefaultsMatch(links, Map.of());
+        assertNamedConstraint(links, "pk_review_evidence_links",
+                "PRIMARY KEY (review_record_id, evidence_event_id)", null);
+        assertNamedConstraint(links, "fk_review_evidence_links_review",
+                "FOREIGN KEY (review_record_id, user_id, topic_id) "
+                        + "REFERENCES review_records(id, user_id, topic_id) ON DELETE RESTRICT", "r");
+        assertNamedConstraint(links, "fk_review_evidence_links_event",
+                "FOREIGN KEY (evidence_event_id, user_id, topic_id) "
+                        + "REFERENCES evidence_events(id, user_id, topic_id) ON DELETE RESTRICT", "r");
+        assertConstraintCount(links, "FOREIGN KEY", 2);
+        assertIndex(links, "idx_review_evidence_links_evidence_event_id", false, "(evidence_event_id)");
+
+        assertNamedConstraint("study_missions", "uq_study_missions_review_record", "UNIQUE (review_record_id)", null);
+        assertNamedConstraint("study_missions", "fk_study_missions_review_record",
+                "FOREIGN KEY (review_record_id, user_id, topic_id) "
+                        + "REFERENCES review_records(id, user_id, topic_id) ON DELETE RESTRICT", "r");
+    }
+
     private static void assertColumnDefaultsMatch(String table, Map<String, String> expected) throws SQLException {
         try (var connection = openPostgresConnection();
                 var statement = connection.prepareStatement("""
@@ -1068,6 +1436,11 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
 
     private static MigrationActivity insertMigrationActivity(String activityType, boolean withRepresentedAction)
             throws SQLException {
+        return insertMigrationActivity(activityType, withRepresentedAction, "now()");
+    }
+
+    private static MigrationActivity insertMigrationActivity(
+            String activityType, boolean withRepresentedAction, String timestamp) throws SQLException {
         UUID userId = UUID.randomUUID();
         UUID subjectId = UUID.randomUUID();
         UUID topicId = UUID.randomUUID();
@@ -1077,33 +1450,33 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
             statement.executeUpdate("""
                     INSERT INTO users (id, email, status, created_at, updated_at)
-                    VALUES ('%s', '%s@example.test', 'ACTIVE', now(), now())
-                    """.formatted(userId, userId));
+                    VALUES ('%s', '%s@example.test', 'ACTIVE', %s, %s)
+                    """.formatted(userId, userId, timestamp, timestamp));
             statement.executeUpdate("""
                     INSERT INTO subjects (id, user_id, name, status, created_at, updated_at)
-                    VALUES ('%s', '%s', 'Migration subject', 'ACTIVE', now(), now())
-                    """.formatted(subjectId, userId));
+                    VALUES ('%s', '%s', 'Migration subject', 'ACTIVE', %s, %s)
+                    """.formatted(subjectId, userId, timestamp, timestamp));
             statement.executeUpdate("""
                     INSERT INTO topics (id, subject_id, name, status, created_at, updated_at)
-                    VALUES ('%s', '%s', 'Migration topic', 'ACTIVE', now(), now())
-                    """.formatted(topicId, subjectId));
+                    VALUES ('%s', '%s', 'Migration topic', 'ACTIVE', %s, %s)
+                    """.formatted(topicId, subjectId, timestamp, timestamp));
             statement.executeUpdate("""
                     INSERT INTO study_missions (
                         id, user_id, topic_id, status, grounding_mode, created_at, updated_at)
-                    VALUES ('%s', '%s', '%s', 'ACTIVE', 'STRICT_SOURCE', now(), now())
-                    """.formatted(missionId, userId, topicId));
+                    VALUES ('%s', '%s', '%s', 'ACTIVE', 'STRICT_SOURCE', %s, %s)
+                    """.formatted(missionId, userId, topicId, timestamp, timestamp));
             statement.executeUpdate("""
                     INSERT INTO learning_objectives (
                         id, study_mission_id, objective_text, status, created_at)
-                    VALUES ('%s', '%s', 'Migration objective', 'ACTIVE', now())
-                    """.formatted(objectiveId, missionId));
+                    VALUES ('%s', '%s', 'Migration objective', 'ACTIVE', %s)
+                    """.formatted(objectiveId, missionId, timestamp));
             statement.executeUpdate("""
                     INSERT INTO learning_activities (
                         id, study_mission_id, learning_objective_id, activity_type,
                         status, sequence_number, source_required, created_at%s)
-                    VALUES ('%s', '%s', '%s', '%s', 'COMPLETED', 1, false, now()%s)
+                    VALUES ('%s', '%s', '%s', '%s', 'COMPLETED', 1, false, %s%s)
                     """.formatted(withRepresentedAction ? ", represented_action_type" : "",
-                    activityId, missionId, objectiveId, activityType,
+                    activityId, missionId, objectiveId, activityType, timestamp,
                     withRepresentedAction ? ", 'RETRIEVE'" : ""));
         }
         return new MigrationActivity(userId, subjectId, topicId, missionId, activityId);
