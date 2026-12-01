@@ -37,6 +37,41 @@ class LearningEngineTests {
     private final LearningEngine engine = new LearningEngine(PolicyTestFixtures.configuration());
 
     @Test
+    void correctOpeningRetrievalClosesOnlyRecallReviews() {
+        var recall = new RecentLearningActivity(UUID.randomUUID(), "cardiac-output", "RETRIEVE", null,
+                LearningDifficulty.FOUNDATIONAL, UUID.randomUUID(), null, RecordedAttemptOutcome.CORRECT,
+                LearningActivityIntent.SPACED_REVIEW, true);
+        for (EvidenceDimension target : EvidenceDimension.values()) {
+            var state = new LearningState(UUID.randomUUID(), UUID.randomUUID(), "cardiac-output",
+                    MissionLifecycleState.ACTIVE, LearningStage.RETRIEVAL,
+                    new LearningEvidenceSnapshot(Map.of(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING)),
+                    new SourceCapability(SourceReadiness.READY, true, false, false),
+                    new LearningTimeContext(30, 30, 0), List.of(recall), true,
+                    LearningActionConstraints.unconstrained().withRepetitionIntent(LearningActivityIntent.SPACED_REVIEW),
+                    target);
+            assertThat(engine.decide(state).actionType()).as("assessment for %s", target)
+                    .isEqualTo(target == EvidenceDimension.RECALL
+                            ? LearningActionType.FEEDBACK : LearningActionType.UNDERSTAND);
+        }
+    }
+
+    @Test
+    void expiredReviewPreservesTheUnfinishedAssessment() {
+        var recall = new RecentLearningActivity(UUID.randomUUID(), "cardiac-output", "RETRIEVE", null,
+                LearningDifficulty.FOUNDATIONAL, UUID.randomUUID(), null, RecordedAttemptOutcome.CORRECT,
+                LearningActivityIntent.SPACED_REVIEW, true);
+        var state = new LearningState(UUID.randomUUID(), UUID.randomUUID(), "cardiac-output",
+                MissionLifecycleState.ACTIVE, LearningStage.RETRIEVAL,
+                new LearningEvidenceSnapshot(Map.of(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING)),
+                new SourceCapability(SourceReadiness.READY, true, false, false),
+                new LearningTimeContext(30, 0, 30), List.of(recall), true,
+                LearningActionConstraints.unconstrained().withRepetitionIntent(LearningActivityIntent.SPACED_REVIEW),
+                EvidenceDimension.APPLICATION);
+        assertThat(engine.decide(state).actionType()).isEqualTo(LearningActionType.PAUSE);
+        assertThat(engine.decide(state).rationaleCode()).isEqualTo(TIME_LIMIT);
+    }
+
+    @Test
     void lifecycleTerminalConstraintOverridesAllProgression() {
         LearningState state = state(
                 MissionLifecycleState.COMPLETED,

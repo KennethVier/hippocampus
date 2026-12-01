@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.learning.domain.LearningActionConstraints;
+import com.hippocampus.learning.domain.LearningActionType;
 import com.hippocampus.learning.domain.LearningActivityIntent;
 import com.hippocampus.learning.domain.LearningEngine;
 import com.hippocampus.learning.domain.LearningEvidenceSnapshot;
@@ -38,11 +39,13 @@ import com.hippocampus.learning.port.StudyMissionRepository;
 import com.hippocampus.learning.port.StudyMissionSourceCatalog;
 import com.hippocampus.learning.port.SubtopicRepository;
 import com.hippocampus.learning.port.TopicRepository;
+import com.hippocampus.review.domain.ReviewRecord;
 import com.hippocampus.shared.application.error.ApplicationNotFoundException;
 import com.hippocampus.shared.domain.error.ErrorCode;
 
 public class StartStudyMissionUseCase {
 
+    private static final int REVIEW_MINUTES = 30;
     private static final ErrorCode SOURCE_NOT_FOUND =
             new ErrorCode("STUDY_MISSION_SOURCE_NOT_FOUND");
 
@@ -88,15 +91,55 @@ public class StartStudyMissionUseCase {
                 .resolve(ownerId, command.topicId(), selections)
                 .orElseThrow(StartStudyMissionUseCase::sourceNotFound);
 
-        Instant now = clock.instant();
-        UUID missionId = UUID.randomUUID();
-        UUID objectiveId = UUID.randomUUID();
         String conceptKey = subtopic == null
                 ? "topic:" + topic.id()
                 : "subtopic:" + subtopic.id();
         String displayName = subtopic == null ? topic.name() : subtopic.name();
+        return create(ownerId, command, conceptKey, displayName, sourceResolution, null);
+    }
+
+    Result startReview(ReviewRecord review) {
+        UUID ownerId = currentUser.authenticatedUser().userId();
+        var target = review.target();
+        if (!ownerId.equals(target.userId())) {
+            throw TopicFailures.notFound();
+        }
+        var sources = sourceCatalog.resolveForTopic(ownerId, target.topicId());
+        if (sources.sources().isEmpty()) {
+            throw sourceNotFound();
+        }
+        String scopeName = target.subtopicId() == null ? review.topicName() : review.subtopicName();
+        String conceptKey = target.conceptKey();
+        String scopeKey = target.subtopicId() == null ? "topic:" + target.topicId() : "subtopic:" + target.subtopicId();
+        String label = conceptKey == null || conceptKey.equals(scopeKey) ? scopeName : conceptKey;
+        var command = new Command(target.topicId(), target.subtopicId(), "Review " + label, REVIEW_MINUTES,
+                StudyMissionGroundingMode.STRICT_SOURCE, List.of());
+        return create(ownerId, command, conceptKey, label, sources, review.id());
+    }
+
+    NextLearningAction initialReviewAction(StudyMission mission) {
+        var selections = mission.materials().stream()
+                .map(material -> new StudyMissionSourceCatalog.SourceSelection(material.materialId(), material.documentNodeId()))
+                .toList();
+        var resolution = sourceCatalog.resolve(mission.userId(), mission.topicId(), selections)
+                .filter(resolved -> resolved.sources().size() == mission.materials().size()
+                        && resolved.sources().stream().allMatch(source -> mission.materials().stream().anyMatch(material ->
+                                material.materialId().equals(source.materialId())
+                                        && material.materialVersionId().equals(source.materialVersionId())
+                                        && Objects.equals(material.documentNodeId(), source.documentNodeId()))))
+                .orElseThrow(StartStudyMissionUseCase::sourceNotFound);
+        var action = firstAction(mission, sourceCapability(resolution.sources()));
+        if (action.actionType() != LearningActionType.RETRIEVE) {
+            throw sourceNotFound();
+        }
+        return action;
+    }
+
+    private Result create(UUID ownerId, Command command, String conceptKey, String displayName,
+            StudyMissionSourceCatalog.Resolution sourceResolution, UUID reviewId) {
+        Instant now = clock.instant();
         LearningObjective objective = new LearningObjective(
-                objectiveId,
+                UUID.randomUUID(),
                 command.learningObjectiveText(),
                 conceptKey,
                 displayName,
@@ -110,30 +153,13 @@ public class StartStudyMissionUseCase {
                         source.materialVersionId(),
                         source.documentNodeId()))
                 .toList();
-        SourceCapability sourceCapability = sourceCapability(sourceResolution.sources());
-        LearningState initialState = new LearningState(
-                missionId,
-                objectiveId,
-                conceptKey,
-                MissionLifecycleState.ACTIVE,
-                LearningStage.UNDERSTANDING,
-                new LearningEvidenceSnapshot(Map.of()),
-                sourceCapability,
-                new LearningTimeContext(
-                        command.availableTimeMinutes(),
-                        command.availableTimeMinutes(),
-                        0),
-                List.of(),
-                false,
-                constraintsFor(command.groundingMode()));
-        NextLearningAction firstAction = learningEngine.decide(initialState);
         StudyMission mission = new StudyMission(
-                missionId,
+                UUID.randomUUID(),
                 ownerId,
                 command.topicId(),
                 command.subtopicId(),
                 StudyMissionStatus.ACTIVE,
-                LearningStage.UNDERSTANDING,
+                reviewId == null ? LearningStage.UNDERSTANDING : LearningStage.RETRIEVAL,
                 command.groundingMode(),
                 command.availableTimeMinutes(),
                 now,
@@ -144,9 +170,24 @@ public class StartStudyMissionUseCase {
                 List.of(objective),
                 List.of(),
                 now,
-                now);
+                now,
+                reviewId);
 
+        NextLearningAction firstAction = firstAction(mission, sourceCapability(sourceResolution.sources()));
         return new Result(missions.save(mission), firstAction);
+    }
+
+    private NextLearningAction firstAction(StudyMission mission, SourceCapability sourceCapability) {
+        LearningObjective objective = mission.objectives().getFirst();
+        var constraints = constraintsFor(mission.groundingMode());
+        if (mission.reviewRecordId() != null) {
+            constraints = constraints.withRepetitionIntent(LearningActivityIntent.SPACED_REVIEW);
+        }
+        String conceptKey = objective.conceptKey() == null ? objective.objectiveText() : objective.conceptKey();
+        return learningEngine.decide(new LearningState(mission.id(), objective.id(), conceptKey,
+                MissionLifecycleState.ACTIVE, mission.learningState(), new LearningEvidenceSnapshot(Map.of()),
+                sourceCapability, new LearningTimeContext(mission.availableTimeMinutes(), mission.availableTimeMinutes(), 0),
+                List.of(), false, constraints));
     }
 
     private Subtopic resolveSubtopic(UUID subtopicId, UUID topicId, UUID ownerId) {

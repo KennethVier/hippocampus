@@ -133,7 +133,7 @@ public class JdbcLearningEvidenceRepository implements LearningEvidenceRepositor
                 .param("dimension", key.dimension().name());
     }
 
-    private static LearningEvidence mapEvidence(ResultSet row, int rowNumber) throws SQLException {
+    static LearningEvidence mapEvidence(ResultSet row, int rowNumber) throws SQLException {
         var key = new EvidenceProjectionKey(
                 row.getObject("user_id", UUID.class),
                 row.getObject("topic_id", UUID.class),

@@ -1,5 +1,7 @@
 package com.hippocampus.learning.application;
 
+import static com.hippocampus.learning.domain.LearningRationaleCodes.TIME_LIMIT;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -119,7 +121,8 @@ public class SubmitActivityResponseUseCase {
         LearningStage nextStage = stageFor(nextAction, mission.learningState());
         PersistActivityResponse.Result persisted = persistence.persist(new PersistActivityResponse.Command(
                 mission.id(), userId, snapshot, attempt, nextStage,
-                nextAction.actionType() == LearningActionType.COMPLETE, now));
+                nextAction.actionType() == LearningActionType.COMPLETE, now,
+                nextAction.actionType() == LearningActionType.PAUSE && TIME_LIMIT.equals(nextAction.rationaleCode())));
         return new Result(persisted.attempt(), persisted.activity(), persisted.mission(), evaluation, nextAction);
     }
 

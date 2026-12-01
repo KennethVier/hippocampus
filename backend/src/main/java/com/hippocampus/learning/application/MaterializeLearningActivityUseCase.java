@@ -51,10 +51,22 @@ public class MaterializeLearningActivityUseCase {
     }
 
     public Result execute(Command command) {
+        return execute(command, false);
+    }
+
+    Result executeInitialReviewActivity(Command command) {
+        return execute(command, true);
+    }
+
+    private Result execute(Command command, boolean initialReviewActivity) {
         Objects.requireNonNull(command, "command must not be null");
         UUID userId = currentUser.authenticatedUser().userId();
         StudyMission mission = missions.findOwnedById(command.missionId(), userId)
                 .orElseThrow(MaterializeLearningActivityUseCase::missionNotFound);
+        if (initialReviewActivity && (mission.reviewRecordId() == null || !mission.activities().isEmpty())) {
+            throw failure(ActivityMaterializationException.Reason.STALE_MISSION,
+                    "The initial review activity is no longer needed.");
+        }
         if (command.expectedCurrentActivityId() != null
                 && !Objects.equals(command.expectedCurrentActivityId(), mission.currentActivityId())) {
             throw failure(ActivityMaterializationException.Reason.STALE_MISSION,

@@ -1,5 +1,7 @@
 package com.hippocampus.learning.application;
 
+import static com.hippocampus.learning.domain.LearningRationaleCodes.TIME_LIMIT;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -35,6 +37,7 @@ public class ContinueStudyMissionUseCase {
     private final StudyMissionLearningStateAssembler learningStateAssembler;
     private final MaterializeLearningActivityUseCase materializeActivity;
     private final PersistPresentationCompletion presentationCompletion;
+    private final ChangeStudyMissionStatusUseCase lifecycle;
     private final Clock clock;
 
     public ContinueStudyMissionUseCase(
@@ -46,6 +49,7 @@ public class ContinueStudyMissionUseCase {
             StudyMissionLearningStateAssembler learningStateAssembler,
             MaterializeLearningActivityUseCase materializeActivity,
             PersistPresentationCompletion presentationCompletion,
+            ChangeStudyMissionStatusUseCase lifecycle,
             Clock clock) {
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
@@ -58,6 +62,7 @@ public class ContinueStudyMissionUseCase {
                 materializeActivity, "materializeActivity must not be null");
         this.presentationCompletion = Objects.requireNonNull(
                 presentationCompletion, "presentationCompletion must not be null");
+        this.lifecycle = Objects.requireNonNull(lifecycle, "lifecycle must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -101,6 +106,11 @@ public class ContinueStudyMissionUseCase {
                 missionForDecision, currentForDecision, attemptHistory, now);
         NextLearningAction action = closure ? learningEngine.decideAfterClosurePresentation(
                 state, current.representedActionType()) : learningEngine.decide(state);
+        if (mission.reviewRecordId() != null && action.actionType() == LearningActionType.PAUSE
+                && TIME_LIMIT.equals(action.rationaleCode())) {
+            lifecycle.pauseAtTimeLimit(missionForDecision);
+            return new Result(current.id());
+        }
         if (closure) {
             LearningStage stage = switch (action.actionType()) {
                 case REFLECT -> LearningStage.REFLECTION;

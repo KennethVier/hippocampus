@@ -31,17 +31,25 @@ import com.hippocampus.learning.domain.SourceRequirement;
 import com.hippocampus.learning.domain.StudyMission;
 import com.hippocampus.learning.domain.StudyMissionGroundingMode;
 import com.hippocampus.progress.domain.StudentAttempt;
+import com.hippocampus.review.domain.ReviewRecord;
+import com.hippocampus.review.port.ReviewRepository;
 
 public class StudyMissionLearningStateAssembler {
 
     private final boolean deterministicPilot;
+    private final ReviewRepository reviews;
 
     public StudyMissionLearningStateAssembler() {
         this(false);
     }
 
     public StudyMissionLearningStateAssembler(boolean deterministicPilot) {
+        this(deterministicPilot, null);
+    }
+
+    public StudyMissionLearningStateAssembler(boolean deterministicPilot, ReviewRepository reviews) {
         this.deterministicPilot = deterministicPilot;
+        this.reviews = reviews;
     }
     public LearningState assembleForSubmission(
             StudyMission mission,
@@ -115,11 +123,34 @@ public class StudyMissionLearningStateAssembler {
                 : Math.max(0, Math.toIntExact(Math.min(Integer.MAX_VALUE,
                         Duration.between(mission.startedAt(), now).toMinutes())));
         int remaining = Math.max(0, available - age);
+        LearningActionConstraints constraints = constraintsFor(mission.groundingMode());
+        if (mission.reviewRecordId() != null) {
+            constraints = constraints.withRepetitionIntent(LearningActivityIntent.SPACED_REVIEW);
+        }
+        EvidenceDimension assessment = reviewAssessment(mission);
         return new LearningState(
                 mission.id(), currentObjective.id(), conceptKey(currentObjective), MissionLifecycleState.ACTIVE,
                 mission.learningState(), new LearningEvidenceSnapshot(evidence),
                 sourceCapability(mission), new LearningTimeContext(available, remaining, age),
-                recent, deterministicPilot, constraintsFor(mission.groundingMode()));
+                recent, deterministicPilot || assessment == EvidenceDimension.CONNECTION, constraints, assessment);
+    }
+
+    private EvidenceDimension reviewAssessment(StudyMission mission) {
+        if (mission.reviewRecordId() == null) {
+            return null;
+        }
+        if (reviews == null) {
+            throw new IllegalStateException("Review provenance is unavailable.");
+        }
+        return switch (reviews.findSupportingEventType(mission.userId(), mission.reviewRecordId(), mission.id())
+                .orElseThrow(() -> new ActivityMaterializationException(
+                        ActivityMaterializationException.Reason.STALE_MISSION, "Review provenance is unavailable."))) {
+            case RETRIEVAL_ATTEMPT -> EvidenceDimension.RECALL;
+            case VISUAL_IDENTIFICATION -> throw ReviewRecord.visualAssessmentUnsupported();
+            case UNDERSTANDING_ATTEMPT -> EvidenceDimension.UNDERSTANDING;
+            case CONNECTION_ATTEMPT -> EvidenceDimension.CONNECTION;
+            case APPLICATION_ATTEMPT -> EvidenceDimension.APPLICATION;
+        };
     }
 
     private static boolean isDurablePresentationCompletion(LearningActivity activity) {

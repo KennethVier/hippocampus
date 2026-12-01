@@ -59,7 +59,7 @@ public class GetStudyMissionUseCase {
         return new Result(
                 mission.id(), mission.status().name(),
                 mission.learningState() == null ? null : mission.learningState().name(),
-                currentActivity, mission.availableTimeMinutes(), mission.startedAt(),
+                currentActivity, mission.availableTimeMinutes(), mission.originalStartedAt(),
                 mission.completedAt(), mission.stoppedAt(), mission.updatedAt());
     }
 

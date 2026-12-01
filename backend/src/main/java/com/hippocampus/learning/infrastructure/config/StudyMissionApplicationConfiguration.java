@@ -8,9 +8,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.learning.application.StartStudyMissionUseCase;
+import com.hippocampus.learning.application.StartReviewUseCase;
 import com.hippocampus.learning.application.ChangeStudyMissionStatusUseCase;
 import com.hippocampus.learning.application.ContinueStudyMissionUseCase;
 import com.hippocampus.learning.application.GetStudyMissionUseCase;
@@ -40,6 +43,7 @@ import com.hippocampus.progress.port.StudentAttemptRepository;
 import com.hippocampus.progress.domain.EvidenceProjector;
 import com.hippocampus.progress.port.EvidenceEventRepository;
 import com.hippocampus.progress.port.LearningEvidenceRepository;
+import com.hippocampus.review.port.ReviewRepository;
 
 @AutoConfiguration(afterName =
         "com.hippocampus.materials.infrastructure.config.SourceReferenceConfiguration")
@@ -88,8 +92,9 @@ public class StudyMissionApplicationConfiguration {
     @ConditionalOnMissingBean
     StudyMissionLearningStateAssembler studyMissionLearningStateAssembler(
             @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
-            boolean deterministicPilot) {
-        return new StudyMissionLearningStateAssembler(deterministicPilot);
+            boolean deterministicPilot,
+            org.springframework.beans.factory.ObjectProvider<ReviewRepository> reviews) {
+        return new StudyMissionLearningStateAssembler(deterministicPilot, reviews.getIfAvailable());
     }
 
     @Bean
@@ -143,6 +148,16 @@ public class StudyMissionApplicationConfiguration {
             Clock studyMissionClock) {
         return new MaterializeLearningActivityUseCase(
                 currentUser, missions, evidencePort, aiTaskPort, persistence, studyMissionClock);
+    }
+
+    @Bean
+    @Lazy
+    @ConditionalOnBean({ReviewRepository.class, MaterializeLearningActivityUseCase.class})
+    StartReviewUseCase startReviewUseCase(CurrentUser currentUser, ReviewRepository reviews,
+            StudyMissionRepository missions, StartStudyMissionUseCase startMission,
+            MaterializeLearningActivityUseCase materialize, PlatformTransactionManager transactions, Clock clock) {
+        return new StartReviewUseCase(currentUser, reviews, missions, startMission, materialize,
+                new TransactionTemplate(transactions), clock);
     }
 
     @Bean
@@ -201,10 +216,11 @@ public class StudyMissionApplicationConfiguration {
             StudyMissionLearningStateAssembler learningStateAssembler,
             MaterializeLearningActivityUseCase materializeLearningActivity,
             PersistPresentationCompletion persistPresentationCompletion,
+            ChangeStudyMissionStatusUseCase lifecycle,
             Clock studyMissionClock) {
         return new ContinueStudyMissionUseCase(
                 currentUser, missions, attempts, contracts, learningEngine, learningStateAssembler,
-                materializeLearningActivity, persistPresentationCompletion, studyMissionClock);
+                materializeLearningActivity, persistPresentationCompletion, lifecycle, studyMissionClock);
     }
 
     @Bean

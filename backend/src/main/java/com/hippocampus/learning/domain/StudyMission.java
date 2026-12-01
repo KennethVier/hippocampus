@@ -24,7 +24,22 @@ public record StudyMission(
         List<LearningObjective> objectives,
         List<LearningActivity> activities,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        UUID reviewRecordId) {
+
+    public StudyMission(UUID id, UUID userId, UUID topicId, UUID subtopicId, StudyMissionStatus status,
+            LearningStage learningState, StudyMissionGroundingMode groundingMode, Integer availableTimeMinutes,
+            Instant startedAt, Instant completedAt, Instant stoppedAt, UUID currentActivityId,
+            List<MissionMaterial> materials, List<LearningObjective> objectives, List<LearningActivity> activities,
+            Instant createdAt, Instant updatedAt) {
+        this(id, userId, topicId, subtopicId, status, learningState, groundingMode, availableTimeMinutes,
+                startedAt, completedAt, stoppedAt, currentActivityId, materials, objectives, activities,
+                createdAt, updatedAt, null);
+    }
+
+    public Instant originalStartedAt() {
+        return reviewRecordId == null ? startedAt : createdAt;
+    }
 
     public StudyMission {
         Objects.requireNonNull(id, "id must not be null");
