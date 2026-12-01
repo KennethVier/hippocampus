@@ -2232,7 +2232,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Domain
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Determine what/why/when to revisit.
 - **Build:** Use LearningEvidence + events + review history + time rules to create/update eligible_at/priority/reason.
 - **How it works:** No LLM chooses date.
@@ -2241,7 +2241,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Weak/decaying evidence creates appropriate review.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 03,11,18
-- **Evidence / link:** _To be recorded during implementation_
+- **Evidence / link:** Focused Maven validation passed (49 tests, 0 failures, 0 errors, 0 skipped): 38 in `ReviewPolicyTests` and 11 in `HippocampusArchitectureTests`. The product owner confirmed that implementation review and independent scoped security review passed. Full backend validation remains a GitHub CI gate.
 - **Notes / blockers:** _None_
 
 ## P8-08 — Implement review queue/use cases
