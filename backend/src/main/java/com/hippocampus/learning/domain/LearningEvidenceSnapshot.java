@@ -3,18 +3,26 @@ package com.hippocampus.learning.domain;
 import java.util.Map;
 import java.util.Objects;
 
-public record LearningEvidenceSnapshot(Map<EvidenceDimension, EvidenceStrength> dimensions) {
+public record LearningEvidenceSnapshot(
+        Map<EvidenceDimension, EvidenceStrength> dimensions,
+        Map<EvidenceDimension, EvidenceStrength> historicalDimensions) {
 
     public LearningEvidenceSnapshot {
-        Objects.requireNonNull(dimensions, "dimensions must not be null");
-        dimensions.forEach((dimension, strength) -> {
-            Objects.requireNonNull(dimension, "evidence dimension must not be null");
-            Objects.requireNonNull(strength, "evidence strength must not be null");
-        });
         dimensions = Map.copyOf(dimensions);
+        historicalDimensions = Map.copyOf(historicalDimensions);
+    }
+
+    public LearningEvidenceSnapshot(Map<EvidenceDimension, EvidenceStrength> dimensions) {
+        this(dimensions, Map.of());
     }
 
     public EvidenceStrength strengthOf(EvidenceDimension dimension) {
+        Objects.requireNonNull(dimension, "dimension must not be null");
+        return dimensions.getOrDefault(dimension,
+                historicalDimensions.getOrDefault(dimension, EvidenceStrength.INSUFFICIENT));
+    }
+
+    public EvidenceStrength currentStrengthOf(EvidenceDimension dimension) {
         Objects.requireNonNull(dimension, "dimension must not be null");
         return dimensions.getOrDefault(dimension, EvidenceStrength.INSUFFICIENT);
     }

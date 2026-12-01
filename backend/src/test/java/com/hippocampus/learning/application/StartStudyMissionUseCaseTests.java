@@ -37,6 +37,11 @@ import com.hippocampus.learning.port.StudyMissionRepository;
 import com.hippocampus.learning.port.StudyMissionSourceCatalog;
 import com.hippocampus.learning.port.SubtopicRepository;
 import com.hippocampus.learning.port.TopicRepository;
+import com.hippocampus.progress.domain.EvidenceDimension;
+import com.hippocampus.progress.domain.EvidenceProjectionKey;
+import com.hippocampus.progress.domain.EvidenceState;
+import com.hippocampus.progress.domain.LearningEvidence;
+import com.hippocampus.progress.port.LearningEvidenceReader;
 import com.hippocampus.shared.application.error.ApplicationNotFoundException;
 
 class StartStudyMissionUseCaseTests {
@@ -106,6 +111,30 @@ class StartStudyMissionUseCaseTests {
         assertThat(result.firstAction().actionType()).isEqualTo(LearningActionType.UNDERSTAND);
         assertThat(result.firstAction().learningObjectiveId())
                 .isEqualTo(result.mission().objectives().getFirst().id());
+    }
+
+    @Test
+    void establishedFoundationsAndWeakApplicationStartApplicationPractice() {
+        var evidence = mock(LearningEvidenceReader.class);
+        String concept = "subtopic:" + SUBTOPIC_ID;
+        when(evidence.findOwnedTarget(OWNER_ID, TOPIC_ID, SUBTOPIC_ID, concept)).thenReturn(List.of(
+                projection(concept, EvidenceDimension.RETRIEVAL, EvidenceState.STRONG),
+                projection(concept, EvidenceDimension.UNDERSTANDING, EvidenceState.STRONG),
+                projection(concept, EvidenceDimension.CONNECTION, EvidenceState.DEVELOPING),
+                projection(concept, EvidenceDimension.APPLICATION, EvidenceState.WEAK)));
+        useCase = new StartStudyMissionUseCase(() -> new AuthenticatedUser(OWNER_ID), topics, subtopics,
+                sources, missions, learningEngine(), Clock.fixed(NOW, ZoneOffset.UTC),
+                new StudyMissionLearningStateAssembler(true, null, evidence));
+
+        assertThat(useCase.execute(command(30, SUBTOPIC_ID)).firstAction().actionType())
+                .isEqualTo(LearningActionType.APPLY);
+        assertThat(useCase.execute(command(30, null)).firstAction().actionType())
+                .isEqualTo(LearningActionType.UNDERSTAND);
+    }
+
+    private static LearningEvidence projection(String concept, EvidenceDimension dimension, EvidenceState state) {
+        return new LearningEvidence(UUID.randomUUID(),
+                new EvidenceProjectionKey(OWNER_ID, TOPIC_ID, SUBTOPIC_ID, concept, dimension), state, 2, NOW, NOW);
     }
 
     @Test

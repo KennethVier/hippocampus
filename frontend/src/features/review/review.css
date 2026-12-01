@@ -1,0 +1,39 @@
+.review-page,
+.review-list {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.review-header,
+.review-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 1rem 1.5rem;
+}
+
+.review-header {
+  justify-content: space-between;
+}
+
+.review-list {
+  list-style: none;
+  padding: 0;
+}
+
+.review-card {
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border-subtle, #e2e8f0);
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.review-card h3,
+.review-card dt {
+  font-weight: 600;
+}
+
+.review-card dd {
+  margin-inline-start: 0;
+}

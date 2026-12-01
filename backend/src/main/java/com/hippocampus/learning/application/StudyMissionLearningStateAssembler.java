@@ -31,6 +31,7 @@ import com.hippocampus.learning.domain.SourceRequirement;
 import com.hippocampus.learning.domain.StudyMission;
 import com.hippocampus.learning.domain.StudyMissionGroundingMode;
 import com.hippocampus.progress.domain.StudentAttempt;
+import com.hippocampus.progress.port.LearningEvidenceReader;
 import com.hippocampus.review.domain.ReviewRecord;
 import com.hippocampus.review.port.ReviewRepository;
 
@@ -38,6 +39,7 @@ public class StudyMissionLearningStateAssembler {
 
     private final boolean deterministicPilot;
     private final ReviewRepository reviews;
+    private final LearningEvidenceReader priorEvidence;
 
     public StudyMissionLearningStateAssembler() {
         this(false);
@@ -48,9 +50,47 @@ public class StudyMissionLearningStateAssembler {
     }
 
     public StudyMissionLearningStateAssembler(boolean deterministicPilot, ReviewRepository reviews) {
+        this(deterministicPilot, reviews, null);
+    }
+
+    public StudyMissionLearningStateAssembler(
+            boolean deterministicPilot, ReviewRepository reviews, LearningEvidenceReader priorEvidence) {
         this.deterministicPilot = deterministicPilot;
         this.reviews = reviews;
+        this.priorEvidence = priorEvidence;
     }
+
+    boolean connectionRelevantAtStart() {
+        return deterministicPilot;
+    }
+
+    Map<EvidenceDimension, EvidenceStrength> historicalFor(StudyMission mission, LearningObjective objective) {
+        if (priorEvidence == null || mission.reviewRecordId() != null) {
+            return Map.of();
+        }
+        var strengths = new EnumMap<EvidenceDimension, EvidenceStrength>(EvidenceDimension.class);
+        var historical = priorEvidence.findOwnedTarget(mission.userId(), mission.topicId(),
+                mission.subtopicId(), conceptKey(objective));
+        for (var projection : historical) {
+            var dimension = switch (projection.projectionKey().dimension()) {
+                case RETRIEVAL -> EvidenceDimension.RECALL;
+                case UNDERSTANDING -> EvidenceDimension.UNDERSTANDING;
+                case CONNECTION -> EvidenceDimension.CONNECTION;
+                case APPLICATION -> EvidenceDimension.APPLICATION;
+                case REVIEW_RETENTION, VISUAL_IDENTIFICATION -> null;
+            };
+            if (dimension != null) {
+                strengths.put(dimension, switch (projection.state()) {
+                    case STRONG -> EvidenceStrength.STRONG;
+                    case DEVELOPING -> EvidenceStrength.DEVELOPING;
+                    case WEAK -> EvidenceStrength.WEAK;
+                    case INSUFFICIENT_EVIDENCE -> EvidenceStrength.INSUFFICIENT;
+                });
+            }
+        }
+        return strengths;
+    }
+
     public LearningState assembleForSubmission(
             StudyMission mission,
             LearningActivity current,
@@ -130,7 +170,7 @@ public class StudyMissionLearningStateAssembler {
         EvidenceDimension assessment = reviewAssessment(mission);
         return new LearningState(
                 mission.id(), currentObjective.id(), conceptKey(currentObjective), MissionLifecycleState.ACTIVE,
-                mission.learningState(), new LearningEvidenceSnapshot(evidence),
+                mission.learningState(), new LearningEvidenceSnapshot(evidence, historicalFor(mission, currentObjective)),
                 sourceCapability(mission), new LearningTimeContext(available, remaining, age),
                 recent, deterministicPilot || assessment == EvidenceDimension.CONNECTION, constraints, assessment);
     }

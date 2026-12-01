@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../api/apiClient'
+import { progressKey } from '../../progress/progressApi'
+import { reviewKeys } from '../../review/reviewApi'
 import {
   continueStudyMission,
   getStudyMission,
@@ -48,7 +50,11 @@ export function useStudyMission(missionId: string) {
   }, [mission.data?.currentActivity?.id])
 
   async function refreshAfterWrite() {
-    await queryClient.refetchQueries({ queryKey: studyMissionKeys.detail(missionId), exact: true })
+    await Promise.all([
+      queryClient.refetchQueries({ queryKey: studyMissionKeys.detail(missionId), exact: true }),
+      queryClient.invalidateQueries({ queryKey: progressKey }),
+      queryClient.invalidateQueries({ queryKey: reviewKeys.all }),
+    ])
   }
 
   async function reloadAfterConflict() {

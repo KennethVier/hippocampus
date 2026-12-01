@@ -64,7 +64,7 @@ public final class ApplicationPolicy {
                     CONNECTION_GAP,
                     true);
         }
-        if (state.evidence().isAtLeast(EvidenceDimension.APPLICATION, feedbackThreshold)
+        if (state.evidence().currentStrengthOf(EvidenceDimension.APPLICATION).compareTo(feedbackThreshold) >= 0
                 && (feedbackThreshold == EvidenceStrength.STRONG
                         || PolicyHistory.recentForConcept(state).stream()
                                 .filter(activity -> PolicyHistory.represents(activity, LearningActionType.APPLY))

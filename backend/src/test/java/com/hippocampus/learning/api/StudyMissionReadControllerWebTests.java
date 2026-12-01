@@ -99,7 +99,7 @@ class StudyMissionReadControllerWebTests {
                 "SOURCE_GROUNDED_GENERATED", content, List.of(source));
         return new GetStudyMissionUseCase.Result(
                 MISSION_ID, "ACTIVE", "RETRIEVAL", activity, 25,
-                now.minusSeconds(600), null, null, now);
+                now.minusSeconds(600), null, null, now, false);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

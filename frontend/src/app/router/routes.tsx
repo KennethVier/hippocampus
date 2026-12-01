@@ -7,6 +7,8 @@ import { SubjectDetailPage } from '../../features/learning-organization/pages/Su
 import { SubjectsPage } from '../../features/learning-organization/pages/SubjectsPage'
 import { MaterialsPage } from '../../features/materials/pages/MaterialsPage'
 import { MaterialDetailPage } from '../../features/materials/pages/MaterialDetailPage'
+import { ProgressPage } from '../../features/progress/ProgressPage'
+import { ReviewPage } from '../../features/review/ReviewPage'
 import { StudyMissionPage } from '../../features/study-mission/pages/StudyMissionPage'
 import { NotFoundPage } from './NotFoundPage'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
@@ -32,8 +34,8 @@ export const appRoutes = [
               { path: 'missions/:missionId', element: <StudyMissionPage /> },
               { path: 'materials', element: <MaterialsPage /> },
               { path: 'materials/:materialId', element: <MaterialDetailPage /> },
-              { path: 'review', element: <RoutePlaceholder title="Review" /> },
-              { path: 'progress', element: <RoutePlaceholder title="Progress" /> },
+              { path: 'review', element: <ReviewPage /> },
+              { path: 'progress', element: <ProgressPage /> },
               { path: 'settings', element: <RoutePlaceholder title="Settings" /> },
               { path: '*', element: <NotFoundPage /> },
             ],
