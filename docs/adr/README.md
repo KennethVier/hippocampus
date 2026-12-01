@@ -37,6 +37,7 @@ documentation patches.
 | [ADR-0010](ADR-0010-presentation-only-understand-progression.md) | Presentation-Only UNDERSTAND Progression and Evidence | ACCEPTED | 2026-10-02 |
 | [ADR-0011](ADR-0011-layered-p7-09-response-evaluation-qualification.md) | Layered P7-09 Response-Evaluation Qualification | ACCEPTED | 2026-10-08 |
 | [ADR-0012](ADR-0012-binary-student-answer-evaluation.md) | Binary Student-Answer Evaluation | ACCEPTED | 2026-11-03 |
+| [ADR-0017](ADR-0017-review-mission-stop-lifecycle.md) | Review Mission Stop Lifecycle | ACCEPTED | 2026-12-01 |
 
 ADR-0012 records the accepted binary product direction and compatibility
 and version-specific release protections, including

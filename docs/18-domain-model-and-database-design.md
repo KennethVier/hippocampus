@@ -4,7 +4,7 @@ Audience: Backend, architecture, database, AI, QA, security, and DevOps
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 18
-Last Updated: 2026-10-03
+Last Updated: 2026-12-01
 Owner: Project Hippocampus Team
 Prerequisites:
 - 00 - Project Vision
@@ -47,7 +47,7 @@ Scope: Core entities, aggregate boundaries, PostgreSQL schema design,
   versioning, and migration rules.
 Status: Final
 Title: Domain Model & Database Design
-Version: 1.0.7
+Version: 1.0.8
 ---
 
 # 18 - Domain Model & Database Design
@@ -2261,9 +2261,12 @@ stateDiagram-v2
     PENDING --> AVAILABLE
     AVAILABLE --> IN_PROGRESS
     IN_PROGRESS --> COMPLETED
+    IN_PROGRESS --> CANCELLED: linked mission STOPPED
     AVAILABLE --> CANCELLED
     PENDING --> CANCELLED
 ```
+
+Under accepted [ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md), stopping an in-progress review's linked StudyMission atomically sets the review to CANCELLED. Pausing and resuming the mission preserve IN_PROGRESS; genuine mission completion atomically sets COMPLETED. Cancellation retains the linked mission, existing attempts, supporting evidence and history; it leaves completed_at unset and creates no learning evidence. A later schedule is derived exclusively by the existing ReviewPolicy: a cancelled review's linked dimension requires supporting evidence strictly newer than the latest observation linked to that review. Terminal reviews cannot be reopened or completed by replaying a stopped mission. Normal non-review missions are unchanged.
 
 ------------------------------------------------------------------------
 
@@ -2695,6 +2698,10 @@ and:
                                                         represented action,
                                                         and V24 constraint for
                                                         ADR-0010
+
+  1.0.8             2026-12-01        Project           Clarified linked review
+                                      Hippocampus Team  mission STOPPED ->
+                                                        CANCELLED per ADR-0017
 
   -----------------------------------------------------------------------
 

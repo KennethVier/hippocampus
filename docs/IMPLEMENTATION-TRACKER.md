@@ -2200,7 +2200,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Domain
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Promote/resolve misconception based on repeated evidence.
 - **Build:** Define POSSIBLE→ACTIVE→RESOLVED logic and evidence thresholds/rationale codes.
 - **How it works:** AI may suggest candidate description, app owns status.
@@ -2211,12 +2211,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Authority:** Documents 11,18
 - **Evidence / link:** All 23 focused policy tests passed. Backend clean verify and git diff check passed in the isolated worktree. Independent implementation review approved. Scoped independent security review passed. Deterministic misconception transitions require explicitly associated evidence. Production grading and persistence remain unchanged.
 - **Notes / blockers:** _None_
+- **Completion evidence:** [PR #235](https://github.com/KennethVier/hippocampus/pull/235) merged into `main` as `f095c4c`. All ten [post-merge CI checks (run 46467310147)](https://github.com/KennethVier/hippocampus/actions/runs/46467310147) passed. Independent implementation and scoped security reviews passed, as recorded above.
 
 ## P8-06 — Create ReviewRecord and evidence links
 
 - **Workstream:** Database
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Persist explainable review queue.
 - **Build:** Implement review_records/review_evidence_links and optional mission linkage.
 - **How it works:** Review reason always traceable to evidence.
@@ -2227,12 +2228,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Authority:** Documents 18
 - **Evidence / link:** Focused validation passed in `FlywayMigrationApplicationTests` (13 tests, 0 failures, 0 errors, 0 skipped), covering fresh migration, second startup, V27-to-V28 upgrade, and review provenance. Independent implementation review and independent scoped security review passed, as reported by the user. Full backend validation is deferred to GitHub CI.
 - **Notes / blockers:** _None_
+- **Completion evidence:** [PR #236](https://github.com/KennethVier/hippocampus/pull/236) merged into `main` as `65dbf3b`. All ten [post-merge CI checks (run 46574115270)](https://github.com/KennethVier/hippocampus/actions/runs/46574115270) passed. Independent implementation and scoped security reviews passed, as recorded above.
 
 ## P8-07 — Implement ReviewPolicy
 
 - **Workstream:** Domain
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Determine what/why/when to revisit.
 - **Build:** Use LearningEvidence + events + review history + time rules to create/update eligible_at/priority/reason.
 - **How it works:** No LLM chooses date.
@@ -2243,6 +2245,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Authority:** Documents 03,11,18
 - **Evidence / link:** Focused Maven validation passed (49 tests, 0 failures, 0 errors, 0 skipped): 38 in `ReviewPolicyTests` and 11 in `HippocampusArchitectureTests`. The product owner confirmed that implementation review and independent scoped security review passed. Full backend validation remains a GitHub CI gate.
 - **Notes / blockers:** _None_
+- **Completion evidence:** [PR #237](https://github.com/KennethVier/hippocampus/pull/237) merged into `main` as `0d763d3`. All ten [post-merge CI checks (run 46588284967)](https://github.com/KennethVier/hippocampus/actions/runs/46588284967) passed after retrying the failed jobs following a Maven wrapper download failure. Independent implementation and scoped security reviews passed, as recorded above.
 
 ## P8-08 — Implement review queue/use cases
 
@@ -2256,7 +2259,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Tests / validation:** Use-case/integration tests.
 - **Expected result:** Review becomes part of learning loop, not separate quiz tool.
 - **Definition of Done:** Tests pass.
-- **Authority:** Documents 06,19
+- **Authority:** Documents 06,11,18,19; accepted [ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md) (linked review mission stop lifecycle).
 - **Evidence / link:** _To be recorded during implementation_
 - **Notes / blockers:** _None_
 
