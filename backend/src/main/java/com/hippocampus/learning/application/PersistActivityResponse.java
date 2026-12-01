@@ -120,13 +120,14 @@ public class PersistActivityResponse {
         activities.set(activityIndex, completed);
 
         StudyMissionStatus status = command.completeMission()
-                ? StudyMissionStatus.COMPLETED : mission.status();
+                ? StudyMissionStatus.COMPLETED
+                : command.pauseReview() && mission.reviewRecordId() != null ? StudyMissionStatus.PAUSED : mission.status();
         StudyMission updated = new StudyMission(
                 mission.id(), mission.userId(), mission.topicId(), mission.subtopicId(), status,
                 command.nextStage(), mission.groundingMode(), mission.availableTimeMinutes(),
                 mission.startedAt(), command.completeMission() ? command.persistedAt() : mission.completedAt(),
                 mission.stoppedAt(), completed.id(), mission.materials(), mission.objectives(),
-                activities, mission.createdAt(), command.persistedAt());
+                activities, mission.createdAt(), command.persistedAt(), mission.reviewRecordId());
         return new Result(attempt, missions.save(updated), completed);
     }
 
@@ -137,8 +138,9 @@ public class PersistActivityResponse {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "eligible evidence activity must identify an owned learning objective"));
-        String conceptKey = firstNonBlank(objective.conceptKey(), objective.objectiveText());
-        if (conceptKey == null) {
+        String conceptKey = mission.reviewRecordId() == null
+                ? firstNonBlank(objective.conceptKey(), objective.objectiveText()) : objective.conceptKey();
+        if (conceptKey == null && mission.reviewRecordId() == null) {
             throw new IllegalArgumentException("learning objective must resolve an evidence concept key");
         }
         return new EvidenceProjectionKey(
@@ -245,7 +247,13 @@ public class PersistActivityResponse {
             StudentAttempt attempt,
             LearningStage nextStage,
             boolean completeMission,
-            Instant persistedAt) {}
+            Instant persistedAt,
+            boolean pauseReview) {
+        public Command(UUID missionId, UUID userId, Snapshot snapshot, StudentAttempt attempt,
+                LearningStage nextStage, boolean completeMission, Instant persistedAt) {
+            this(missionId, userId, snapshot, attempt, nextStage, completeMission, persistedAt, false);
+        }
+    }
 
     public record Result(
             StudentAttempt attempt,

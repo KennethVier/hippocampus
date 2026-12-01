@@ -113,7 +113,8 @@ class SubmitActivityResponseUseCaseTests {
                 new PersistMaterializedActivity(missions, artifactRepository, (owner, materials, references) ->
                         USER_ID.equals(owner) && Set.of(source).containsAll(references)), clock);
         var continuation = new ContinueStudyMissionUseCase(user, missions, attempts, artifactContracts,
-                engine, assembler, materializer, new PersistPresentationCompletion(missions), clock);
+                engine, assembler, materializer, new PersistPresentationCompletion(missions),
+                org.mockito.Mockito.mock(ChangeStudyMissionStatusUseCase.class), clock);
         var submission = new SubmitActivityResponseUseCase(user, missions, attempts, artifactContracts,
                 null, engine, assembler, attemptPersistence(), clock, true);
         continuation.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, ACTIVITY_ID));
@@ -131,7 +132,7 @@ class SubmitActivityResponseUseCaseTests {
             if (stage.name().equals(expiresDuring)) {
                 var expired = new ContinueStudyMissionUseCase(user, missions, attempts, artifactContracts, engine,
                         assembler, materializer, new PersistPresentationCompletion(missions),
-                        Clock.offset(clock, java.time.Duration.ofHours(1)));
+                        org.mockito.Mockito.mock(ChangeStudyMissionStatusUseCase.class), Clock.offset(clock, java.time.Duration.ofHours(1)));
                 int activityCount = missions.current.activities().size();
                 expired.execute(new ContinueStudyMissionUseCase.Command(MISSION_ID, current.id()));
                 assertThat(missions.current.activities()).hasSize(activityCount);

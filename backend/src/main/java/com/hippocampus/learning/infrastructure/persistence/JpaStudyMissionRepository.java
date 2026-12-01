@@ -1,6 +1,7 @@
 package com.hippocampus.learning.infrastructure.persistence;
 
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,7 +13,10 @@ import com.hippocampus.learning.domain.LearningActivity;
 import com.hippocampus.learning.domain.LearningObjective;
 import com.hippocampus.learning.domain.MissionMaterial;
 import com.hippocampus.learning.domain.StudyMission;
+import com.hippocampus.learning.domain.StudyMissionStatus;
 import com.hippocampus.learning.port.StudyMissionRepository;
+import com.hippocampus.review.domain.ReviewPolicy;
+import com.hippocampus.review.port.ReviewRepository;
 
 @Repository
 @Lazy
@@ -22,27 +26,35 @@ public class JpaStudyMissionRepository implements StudyMissionRepository {
     private final SpringDataLearningObjectiveRepository objectives;
     private final SpringDataLearningActivityRepository activities;
     private final SpringDataActivitySourceReferenceRepository sourceReferences;
+    private final ReviewRepository reviews;
 
     public JpaStudyMissionRepository(
             SpringDataStudyMissionRepository missions,
             SpringDataMissionMaterialRepository materials,
             SpringDataLearningObjectiveRepository objectives,
             SpringDataLearningActivityRepository activities,
-            SpringDataActivitySourceReferenceRepository sourceReferences) {
+            SpringDataActivitySourceReferenceRepository sourceReferences,
+            ReviewRepository reviews) {
         this.missions = missions;
         this.materials = materials;
         this.objectives = objectives;
         this.activities = activities;
         this.sourceReferences = sourceReferences;
+        this.reviews = reviews;
     }
 
     @Override
     @Transactional
     public StudyMission save(StudyMission mission) {
-        StudyMissionEntity missionEntity = missions.findById(mission.id())
+        var stored = missions.findById(mission.id());
+        StudyMissionStatus previousStatus = stored.map(StudyMissionEntity::getStatus).orElse(null);
+        StudyMissionEntity missionEntity = stored
                 .map(existing -> {
                     if (!existing.getUserId().equals(mission.userId())) {
                         throw new IllegalArgumentException("mission owner cannot change");
+                    }
+                    if (!Objects.equals(existing.getReviewRecordId(), mission.reviewRecordId())) {
+                        throw new IllegalArgumentException("mission review association cannot change");
                     }
                     existing.apply(mission, null);
                     return existing;
@@ -103,7 +115,32 @@ public class JpaStudyMissionRepository implements StudyMissionRepository {
 
         missionEntity.apply(mission, mission.currentActivityId());
         missions.saveAndFlush(missionEntity);
+        persistLinkedReviewTransition(mission, previousStatus);
         return findOwnedById(mission.id(), mission.userId()).orElseThrow();
+    }
+
+    private void persistLinkedReviewTransition(StudyMission mission, StudyMissionStatus previousStatus) {
+        if (mission.reviewRecordId() == null || mission.status() == previousStatus) {
+            return;
+        }
+        switch (mission.status()) {
+            case COMPLETED -> {
+                if (previousStatus != StudyMissionStatus.ACTIVE || mission.completedAt() == null) {
+                    throw new IllegalStateException("The review mission was not completed from its active state.");
+                }
+                reviews.finishLinked(mission.userId(), mission.reviewRecordId(), mission.id(),
+                        ReviewPolicy.Status.COMPLETED, mission.completedAt());
+            }
+            case STOPPED -> {
+                if ((previousStatus != StudyMissionStatus.ACTIVE && previousStatus != StudyMissionStatus.PAUSED)
+                        || mission.stoppedAt() == null) {
+                    throw new IllegalStateException("The review mission was not stopped from an open state.");
+                }
+                reviews.finishLinked(mission.userId(), mission.reviewRecordId(), mission.id(),
+                        ReviewPolicy.Status.CANCELLED, mission.stoppedAt());
+            }
+            default -> { }
+        }
     }
 
     @Override
@@ -136,6 +173,7 @@ public class JpaStudyMissionRepository implements StudyMissionRepository {
                 mission.getStatus(), mission.getLearningState(), mission.getGroundingMode(),
                 mission.getAvailableTimeMinutes(), mission.getStartedAt(), mission.getCompletedAt(),
                 mission.getStoppedAt(), mission.getCurrentActivityId(), missionMaterials,
-                missionObjectives, missionActivities, mission.getCreatedAt(), mission.getUpdatedAt());
+                missionObjectives, missionActivities, mission.getCreatedAt(), mission.getUpdatedAt(),
+                mission.getReviewRecordId());
     }
 }

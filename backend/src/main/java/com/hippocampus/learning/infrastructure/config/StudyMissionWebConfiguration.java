@@ -7,6 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 
 import com.hippocampus.learning.api.ActivityResponseController;
+import com.hippocampus.learning.api.StartReviewController;
 import com.hippocampus.learning.api.StudyMissionContinuationController;
 import com.hippocampus.learning.api.StudyMissionController;
 import com.hippocampus.learning.api.StudyMissionReadController;
@@ -14,10 +15,18 @@ import com.hippocampus.learning.application.ChangeStudyMissionStatusUseCase;
 import com.hippocampus.learning.application.ContinueStudyMissionUseCase;
 import com.hippocampus.learning.application.GetStudyMissionUseCase;
 import com.hippocampus.learning.application.SubmitActivityResponseUseCase;
+import com.hippocampus.learning.application.StartReviewUseCase;
 
 @AutoConfiguration(after = StudyMissionApplicationConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class StudyMissionWebConfiguration {
+
+    @Bean
+    @ConditionalOnBean(StartReviewUseCase.class)
+    @ConditionalOnMissingBean(StartReviewController.class)
+    StartReviewController startReviewEndpoint(StartReviewUseCase startReview) {
+        return new StartReviewController(startReview);
+    }
 
     @Bean
     @ConditionalOnBean(GetStudyMissionUseCase.class)

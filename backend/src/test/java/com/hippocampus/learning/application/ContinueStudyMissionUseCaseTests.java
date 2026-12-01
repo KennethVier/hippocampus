@@ -419,7 +419,7 @@ class ContinueStudyMissionUseCaseTests {
         return new ContinueStudyMissionUseCase(
                 () -> new AuthenticatedUser(USER_ID), missions, attempts, contracts, learningEngine,
                 new StudyMissionLearningStateAssembler(), materializer,
-                presentationCompletion, Clock.fixed(NOW, ZoneOffset.UTC));
+                presentationCompletion, mock(ChangeStudyMissionStatusUseCase.class), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static void assertReason(

@@ -15,6 +15,8 @@ public interface StudyMissionSourceCatalog {
 
     Optional<Resolution> resolve(UUID ownerId, UUID topicId, List<SourceSelection> selections);
 
+    Resolution resolveForTopic(UUID ownerId, UUID topicId);
+
     record SourceSelection(UUID materialId, UUID documentNodeId) {
         public SourceSelection {
             Objects.requireNonNull(materialId, "materialId must not be null");

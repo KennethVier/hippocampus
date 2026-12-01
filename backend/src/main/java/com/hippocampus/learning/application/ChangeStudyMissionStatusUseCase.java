@@ -44,6 +44,29 @@ public class ChangeStudyMissionStatusUseCase {
         UUID ownerId = currentUser.authenticatedUser().userId();
         StudyMission mission = missions.findOwnedByIdForUpdate(missionId, ownerId)
                 .orElseThrow(ChangeStudyMissionStatusUseCase::missionNotFound);
+        return transition(mission, command);
+    }
+
+    @Transactional
+    public void pauseAtTimeLimit(StudyMission expected) {
+        UUID ownerId = currentUser.authenticatedUser().userId();
+        StudyMission mission = missions.findOwnedByIdForUpdate(expected.id(), ownerId)
+                .orElseThrow(ChangeStudyMissionStatusUseCase::missionNotFound);
+        if (mission.reviewRecordId() == null || !ownerId.equals(expected.userId())
+                || !mission.updatedAt().equals(expected.updatedAt())
+                || !Objects.equals(mission.startedAt(), expected.startedAt())
+                || !Objects.equals(mission.currentActivityId(), expected.currentActivityId())) {
+            throw new ActivityMaterializationException(ActivityMaterializationException.Reason.STALE_MISSION,
+                    "The review mission changed before it could be paused.");
+        }
+        if (mission.status() != StudyMissionStatus.ACTIVE) {
+            throw new ActivityMaterializationException(ActivityMaterializationException.Reason.MISSION_NOT_ACTIVE,
+                    "Only an active review mission can be paused.");
+        }
+        transition(mission, Command.PAUSE);
+    }
+
+    private Result transition(StudyMission mission, Command command) {
         MissionLifecycleState current = lifecycleState(mission.status());
         MissionLifecycleState requested = command.requestedState();
         try {
@@ -54,13 +77,16 @@ public class ChangeStudyMissionStatusUseCase {
         }
 
         Instant now = clock.instant();
+        // A resumed review has a fresh study window. Its creation time records the original start.
+        Instant windowStartedAt = command == Command.RESUME && mission.reviewRecordId() != null
+                ? now : mission.startedAt();
         StudyMission updated = new StudyMission(
                 mission.id(), mission.userId(), mission.topicId(), mission.subtopicId(),
                 StudyMissionStatus.valueOf(requested.name()), mission.learningState(),
-                mission.groundingMode(), mission.availableTimeMinutes(), mission.startedAt(),
+                mission.groundingMode(), mission.availableTimeMinutes(), windowStartedAt,
                 mission.completedAt(), requested == MissionLifecycleState.STOPPED ? now : mission.stoppedAt(),
                 mission.currentActivityId(), mission.materials(), mission.objectives(),
-                mission.activities(), mission.createdAt(), now);
+                mission.activities(), mission.createdAt(), now, mission.reviewRecordId());
         return Result.from(missions.save(updated));
     }
 
@@ -109,7 +135,7 @@ public class ChangeStudyMissionStatusUseCase {
                                     material.materialId(), material.materialVersionId(),
                                     material.documentNodeId()))
                             .toList(),
-                    mission.startedAt(), mission.completedAt(), mission.stoppedAt(), mission.updatedAt());
+                    mission.originalStartedAt(), mission.completedAt(), mission.stoppedAt(), mission.updatedAt());
         }
     }
 

@@ -6,7 +6,10 @@ import static com.hippocampus.learning.domain.LearningRationaleCodes.MISSION_PLA
 import static com.hippocampus.learning.domain.LearningRationaleCodes.MISSION_TERMINAL;
 import static com.hippocampus.learning.domain.LearningRationaleCodes.OBJECTIVE_COMPLETE;
 import static com.hippocampus.learning.domain.LearningRationaleCodes.PREREQUISITE_SUPPORT;
+import static com.hippocampus.learning.domain.LearningRationaleCodes.READY_FOR_RETRIEVAL;
 import static com.hippocampus.learning.domain.LearningRationaleCodes.REFLECTION_DUE;
+import static com.hippocampus.learning.domain.LearningRationaleCodes.RETRIEVAL_GAP;
+import static com.hippocampus.learning.domain.LearningRationaleCodes.TIME_LIMIT;
 
 import com.hippocampus.learning.domain.policy.AiRagFailurePolicy;
 import com.hippocampus.learning.domain.policy.AntiRepetitionPolicy;
@@ -53,13 +56,28 @@ public final class LearningEngine {
             return lifecycleAction;
         }
 
-        NextLearningAction candidate = progressionAction(state);
-        if (candidate.actionType() == LearningActionType.APPLY
-                || state.currentStage() != LearningStage.APPLICATION) {
-            candidate = scaffoldingPolicy.select(state).orElse(candidate);
+        boolean review = state.actionConstraints().repetitionIntent() == LearningActivityIntent.SPACED_REVIEW;
+        boolean closing = switch (state.currentStage()) {
+            case FEEDBACK, REFLECTION, EVIDENCE_UPDATE -> true;
+            default -> false;
+        };
+        NextLearningAction candidate = review && !closing ? reviewOpeningAction(state) : null;
+        if (candidate == null) {
+            candidate = progressionAction(state, review && closing);
+            if ((!review || (!closing && candidate.actionType() != LearningActionType.UNDERSTANDING_CHECK))
+                    && (candidate.actionType() == LearningActionType.APPLY
+                            || state.currentStage() != LearningStage.APPLICATION)) {
+                candidate = scaffoldingPolicy.select(state).orElse(candidate);
+            }
         }
         NextLearningAction sourceSafe = sourceCapabilityPolicy.adjust(state, candidate);
         NextLearningAction timeSafe = timeAwareMissionPolicy.adjust(state, sourceSafe);
+        if (review && (!closing || candidate.actionType() == LearningActionType.FEEDBACK)
+                && TIME_LIMIT.equals(timeSafe.rationaleCode())
+                && (timeSafe.actionType() == LearningActionType.REFLECT
+                        || timeSafe.actionType() == LearningActionType.COMPLETE)) {
+            return action(state, LearningActionType.PAUSE, null, TIME_LIMIT, false);
+        }
         return antiRepetitionPolicy.adjust(state, timeSafe);
     }
 
@@ -71,7 +89,7 @@ public final class LearningEngine {
         };
         return decide(new LearningState(state.missionId(), state.learningObjectiveId(), state.conceptKey(),
                 state.missionState(), next, state.evidence(), state.sourceCapability(), state.timeContext(),
-                state.recentActivityHistory(), state.connectionRelevant(), state.actionConstraints()));
+                state.recentActivityHistory(), state.connectionRelevant(), state.actionConstraints(), state.reviewAssessment()));
     }
 
     public NextLearningAction handleFailure(
@@ -86,10 +104,34 @@ public final class LearningEngine {
         return sourceCapabilityPolicy.adjust(state, aiRagFailurePolicy.handle(state, failure, failedAction));
     }
 
-    private NextLearningAction progressionAction(LearningState state) {
-        if (!state.evidence().isAtLeast(EvidenceDimension.UNDERSTANDING, EvidenceStrength.DEVELOPING)
-                || !state.evidence().isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING)) {
+    private static NextLearningAction reviewOpeningAction(LearningState state) {
+        var history = state.recentActivityHistory();
+        if (history.isEmpty() && state.currentStage() == LearningStage.RETRIEVAL) {
+            return new NextLearningAction(LearningActionType.RETRIEVE, state.learningObjectiveId(), state.conceptKey(),
+                    LearningDifficulty.FOUNDATIONAL, READY_FOR_RETRIEVAL, true,
+                    state.actionConstraints().withRetrievalActivityType(RetrievalActivityType.SHORT_ANSWER));
+        }
+        if (history.size() == 1 && history.getFirst().activityType().equals(LearningActionType.RETRIEVE.name())) {
+            return switch (history.getFirst().attemptOutcome()) {
+                case CORRECT -> state.reviewAssessment() == EvidenceDimension.RECALL
+                        ? action(state, LearningActionType.FEEDBACK, null, FEEDBACK_DUE, false) : null;
+                case INCORRECT, LEGACY_PARTIAL -> action(
+                        state, LearningActionType.UNDERSTAND, LearningDifficulty.FOUNDATIONAL, RETRIEVAL_GAP, true);
+                case null -> null;
+            };
+        }
+        return null;
+    }
+
+    private NextLearningAction progressionAction(LearningState state, boolean closingReview) {
+        if (!closingReview && (!state.evidence().isAtLeast(EvidenceDimension.UNDERSTANDING, EvidenceStrength.DEVELOPING)
+                || !state.evidence().isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING))) {
             return understandRetrievePolicy.select(state);
+        }
+        if (!closingReview && (state.reviewAssessment() == EvidenceDimension.UNDERSTANDING
+                || state.reviewAssessment() == EvidenceDimension.CONNECTION)
+                && state.evidence().isAtLeast(state.reviewAssessment(), EvidenceStrength.DEVELOPING)) {
+            return action(state, LearningActionType.FEEDBACK, null, FEEDBACK_DUE, false);
         }
         return switch (state.currentStage()) {
             case UNDERSTANDING, RETRIEVAL -> state.connectionRelevant()

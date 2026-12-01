@@ -100,7 +100,7 @@ public class PersistMaterializedActivity {
                 mission.status(), mission.learningState(), mission.groundingMode(),
                 mission.availableTimeMinutes(), mission.startedAt(), mission.completedAt(),
                 mission.stoppedAt(), activity.id(), mission.materials(), mission.objectives(),
-                updatedActivities, mission.createdAt(), command.createdAt());
+                updatedActivities, mission.createdAt(), command.createdAt(), mission.reviewRecordId());
         StudyMission persisted = missions.save(updated);
         return new Result(persisted, persisted.activities().stream()
                 .filter(candidate -> candidate.id().equals(activity.id()))

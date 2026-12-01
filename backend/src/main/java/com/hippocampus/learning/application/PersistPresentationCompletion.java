@@ -86,7 +86,7 @@ public class PersistPresentationCompletion {
                 mission.availableTimeMinutes(), mission.startedAt(),
                 finishMission ? command.completedAt() : mission.completedAt(),
                 mission.stoppedAt(), completed.id(), mission.materials(), mission.objectives(),
-                activities, mission.createdAt(), command.completedAt());
+                activities, mission.createdAt(), command.completedAt(), mission.reviewRecordId());
 
         StudyMission persisted = missions.save(updated);
         LearningActivity persistedActivity = persisted.activities().stream()

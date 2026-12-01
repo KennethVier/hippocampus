@@ -110,6 +110,31 @@ class ChangeStudyMissionStatusUseCaseTests {
     }
 
     @Test
+    void timedOutReviewResumesWithAFreshWindowAndPreservesOriginalContinuity() {
+        StudyMission original = mission(StudyMissionStatus.ACTIVE);
+        UUID reviewId = UUID.randomUUID();
+        missions.current = new StudyMission(original.id(), original.userId(), original.topicId(), original.subtopicId(),
+                original.status(), original.learningState(), original.groundingMode(), original.availableTimeMinutes(),
+                original.startedAt(), null, null, original.currentActivityId(), original.materials(),
+                original.objectives(), original.activities(), original.createdAt(), original.updatedAt(), reviewId);
+        StudyMission snapshot = missions.current;
+
+        useCase.pauseAtTimeLimit(snapshot);
+        assertThat(missions.current.status()).isEqualTo(StudyMissionStatus.PAUSED);
+        assertThat(missions.current.startedAt()).isEqualTo(original.startedAt());
+
+        var result = execute(ChangeStudyMissionStatusUseCase.Command.RESUME);
+        assertThat(result.startedAt()).isEqualTo(original.startedAt());
+        assertThat(missions.current.startedAt()).isEqualTo(NOW);
+        assertThat(missions.current.activities()).isEqualTo(original.activities());
+        assertThat(missions.current.currentActivityId()).isEqualTo(ACTIVITY_ID);
+        assertThat(missions.current.reviewRecordId()).isEqualTo(reviewId);
+        assertThatThrownBy(() -> useCase.pauseAtTimeLimit(snapshot))
+                .isInstanceOf(ActivityMaterializationException.class);
+        assertThat(missions.current.status()).isEqualTo(StudyMissionStatus.ACTIVE);
+    }
+
+    @Test
     void resumeReloadsPersistedMissionWithoutRegenerationDependencies() {
         missions.current = mission(StudyMissionStatus.PAUSED);
 

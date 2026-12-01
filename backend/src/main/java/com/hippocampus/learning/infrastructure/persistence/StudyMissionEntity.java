@@ -31,6 +31,9 @@ public class StudyMissionEntity {
     @Column(name = "subtopic_id")
     private UUID subtopicId;
 
+    @Column(name = "review_record_id", updatable = false)
+    private UUID reviewRecordId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
     private StudyMissionStatus status;
@@ -69,6 +72,7 @@ public class StudyMissionEntity {
     StudyMissionEntity(StudyMission mission, UUID currentActivityId) {
         id = mission.id();
         userId = mission.userId();
+        reviewRecordId = mission.reviewRecordId();
         apply(mission, currentActivityId);
         createdAt = mission.createdAt();
     }
@@ -91,6 +95,7 @@ public class StudyMissionEntity {
     public UUID getUserId() { return userId; }
     public UUID getTopicId() { return topicId; }
     public UUID getSubtopicId() { return subtopicId; }
+    public UUID getReviewRecordId() { return reviewRecordId; }
     public StudyMissionStatus getStatus() { return status; }
     public LearningStage getLearningState() { return learningState; }
     public StudyMissionGroundingMode getGroundingMode() { return groundingMode; }
