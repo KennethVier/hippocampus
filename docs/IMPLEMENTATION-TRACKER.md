@@ -2251,7 +2251,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Application
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Expose due reviews and start review mission.
 - **Build:** List available reviews by priority/reason; start a normal StudyMission linked to review record; complete updates evidence/review state.
 - **How it works:** Review uses same engine and source grounding.
@@ -2260,8 +2260,8 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Review becomes part of learning loop, not separate quiz tool.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 06,11,18,19; accepted [ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md) (linked review mission stop lifecycle).
-- **Evidence / link:** Implemented the owner-scoped review queue and refresh API, V28 evidence provenance, and idempotent start and recovery of linked Study Missions using existing source grounding. The Learning Engine starts with retrieval and continues toward the review's evidence dimension. Timeout pause and resume preserve mission identity and evidence. Explicit stop cancels the linked review under ADR-0017. Final focused PostgreSQL validation passed (8 tests in `ReviewQueuePostgresIntegrationTests`, 0 failures, 0 errors, 0 skipped). The correction-focused unit run passed 5 tests across `ChangeStudyMissionStatusUseCaseTests`, `StartReviewUseCaseTests`, and `LearningEngineTests`. The product owner reported external implementation review APPROVED and independent scoped security review PASS.
-- **Notes / blockers:** Private MVP assessment uses deterministic MCQ grading. Automated free-text grading remains deferred. Visual identification reviews expose an explicit unsupported state and cannot be completed by text retrieval. Review missions use a 30-minute study window, renewed on resume. Full backend verification is pending GitHub CI.
+- **Evidence / link:** Implemented the owner-scoped review queue and refresh API, V28 evidence provenance, and idempotent start and recovery of linked Study Missions using existing source grounding. The Learning Engine starts with retrieval and continues toward the review's evidence dimension. Timeout pause and resume preserve mission identity and evidence. Explicit stop cancels the linked review under ADR-0017. Final focused PostgreSQL validation passed (8 tests in `ReviewQueuePostgresIntegrationTests`, 0 failures, 0 errors, 0 skipped). The correction-focused unit run passed 5 tests across `ChangeStudyMissionStatusUseCaseTests`, `StartReviewUseCaseTests`, and `LearningEngineTests`. External implementation review APPROVED and independent scoped security review PASS, with no unresolved blocking findings. Implementation PR [#240](https://github.com/KennethVier/hippocampus/pull/240), reviewed head `1c52b0d4531eefd44f931181d1def3cc547eaa8c`, merged into `main` at `292e7d1e70187be13cfce6935947432d1db82954`. Exact-head PR quality run [#688](https://github.com/KennethVier/hippocampus/actions/runs/46692857850) passed all ten jobs, including full backend verification, frontend quality, authentication E2E, security, and phase gates 1–6. The expected result and Definition of Done are satisfied.
+- **Notes / blockers:** Private MVP assessment uses deterministic MCQ grading. Automated free-text grading remains deferred. Visual identification reviews expose an explicit unsupported state and cannot be completed by text retrieval. Review missions use a 30-minute study window, renewed on resume. Post-merge quality run [#689](https://github.com/KennethVier/hippocampus/actions/runs/46696902581) was still in progress when completion evidence was prepared; its result is not counted as a pass. Exact-head PR CI validated the complete merge candidate; no integrated-main-specific gate is required for P8-08.
 
 ## P8-09 — Build Review route
 
