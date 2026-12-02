@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -17,10 +19,24 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.hippocampus.bootstrap.ActivityEvidenceRetrievalOptions;
+import com.hippocampus.bootstrap.LearningActivityEvidenceAdapter;
 import com.hippocampus.identity.infrastructure.security.HippocampusPrincipal;
+import com.hippocampus.learning.domain.LearningActionConstraints;
+import com.hippocampus.learning.domain.LearningActionType;
+import com.hippocampus.learning.domain.LearningActivityIntent;
+import com.hippocampus.learning.domain.LearningDifficulty;
+import com.hippocampus.learning.domain.LearningObjective;
+import com.hippocampus.learning.domain.LearningObjectiveStatus;
+import com.hippocampus.learning.domain.MissionMaterial;
+import com.hippocampus.learning.domain.NextLearningAction;
+import com.hippocampus.learning.domain.SourceRequirement;
+import com.hippocampus.learning.domain.StudyMissionGroundingMode;
+import com.hippocampus.learning.port.ActivityEvidencePort;
 import com.hippocampus.materials.application.ResolveSourceReference;
 import com.hippocampus.materials.domain.SourceReference;
 import com.hippocampus.rag.application.BuildEvidencePackage;
+import com.hippocampus.rag.application.BuildEvidencePackage.VisualIntent;
 import com.hippocampus.rag.application.BuildRetrievalScope;
 import com.hippocampus.rag.application.HybridCandidate;
 import com.hippocampus.rag.application.HybridCandidateMerger;
@@ -33,6 +49,7 @@ import com.hippocampus.rag.domain.GroundingMode;
 import com.hippocampus.rag.domain.RetrievalQuality;
 import com.hippocampus.rag.domain.RetrievalScope;
 import com.hippocampus.rag.infrastructure.persistence.JdbcActiveIndexGenerationRepository;
+import com.hippocampus.rag.port.ActiveIndexGenerationRepository;
 import com.hippocampus.rag.port.EmbeddingVector;
 import com.hippocampus.rag.port.IndexGeneration;
 import com.hippocampus.rag.port.LexicalSearchRepository;
@@ -93,9 +110,12 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
         UUID radialChunkId = seeder.deriveUuid("chunk", "chunk-radial-1");
         UUID radialNodeId = seeder.deriveUuid("node", "node-radial-nerve");
         UUID anatomyVersionId = seeder.deriveUuid("version", "ver-anatomy-1");
-        UUID visualId = insertSupportedVisual(anatomyVersionId, radialNodeId, radialChunkId);
+        UUID visualId = insertLinkedVisual("phase4-radial-supported", anatomyVersionId, radialNodeId, radialChunkId, 20,
+                "Synthetic radial nerve diagram", "Radial nerve and wrist extension", "SUPPORTED");
+        insertLinkedVisual("median-distractor", anatomyVersionId, radialNodeId, radialChunkId, 10,
+                "Synthetic median nerve diagram", "Median nerve injury and wrist extension findings", "SUPPORTED");
 
-        GateResult visual = executeGateCase(visualCase);
+        GateResult visual = executeGateCase(visualCase, "radial nerve", VisualIntent.INTERPRETATION_REQUIRED);
         assertThat(visual.evidence().chunks()).extracting(chunk -> chunk.chunkId()).contains(radialChunkId);
         assertThat(visual.evidence().visuals()).singleElement().satisfies(evidenceVisual -> {
             assertThat(evidenceVisual.visualId()).isEqualTo(visualId);
@@ -117,13 +137,24 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
                     assertThat(reference.visualId()).isEqualTo(visualId);
                 });
         assertResolvedEvidence(visual);
+
+        UUID otherNode = seeder.deriveUuid("node", "node-posterior-cord");
+        insertLinkedVisual("outside-frozen-node", anatomyVersionId, otherNode, radialChunkId, 3,
+                "Radial nerve and wrist extension", null, "SUPPORTED");
+        insertLinkedVisual("radial-unassessed", anatomyVersionId, radialNodeId, radialChunkId, 10,
+                "Radial nerve and wrist extension", null, "UNASSESSED");
+        SourceReference visualReference = visual.materialized().stream()
+                .filter(reference -> visualId.equals(reference.visualAssetId()))
+                .findFirst().orElseThrow();
+        assertActivityRetrievalIntent(visual.scope().topicId(), visualReference);
     }
 
     private GateResult executeGateCase(String caseId) {
-        return executeGateCase(caseById(caseId));
+        return executeGateCase(caseById(caseId), null, VisualIntent.TEXT_ONLY);
     }
 
-    private GateResult executeGateCase(GoldenRetrievalDataset.Case gateCase) {
+    private GateResult executeGateCase(
+            GoldenRetrievalDataset.Case gateCase, String intendedConcept, VisualIntent visualIntent) {
         UUID topicId = authorizeCase(gateCase);
         RetrievalScope scope = context.getBean(BuildRetrievalScope.class).execute(
                 new BuildRetrievalScope.Query(topicId, GroundingMode.valueOf(gateCase.groundingMode())));
@@ -169,7 +200,8 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
 
         EvidencePackage evidence = context.getBean(BuildEvidencePackage.class).execute(
                 new BuildEvidencePackage.Command(scope, ranked, RetrievalQuality.STRONG,
-                        new EvidencePackageBudget(dataset.primaryK(), dataset.primaryK())));
+                        new EvidencePackageBudget(dataset.primaryK(), dataset.primaryK()),
+                        gateCase.query(), intendedConcept, visualIntent));
         List<UUID> selectedCandidateIds = ranked.stream().limit(dataset.primaryK())
                 .map(HybridCandidate::chunkId).toList();
         assertThat(evidence.quality()).isEqualTo(RetrievalQuality.STRONG);
@@ -192,6 +224,53 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
         List<SourceReference> materialized = context.getBean(MaterializeEvidenceSourceReferences.class)
                 .execute(evidence);
         return new GateResult(scope, evidence, materialized);
+    }
+
+    private void assertActivityRetrievalIntent(UUID topicId, SourceReference visualReference) {
+        ActivityEvidencePort adapter = new LearningActivityEvidenceAdapter(
+                context.getBean(BuildRetrievalScope.class),
+                context.getBean(LexicalSearchRepository.class),
+                context.getBean(VectorSearchRepository.class),
+                context.getBean(ActiveIndexGenerationRepository.class),
+                Optional.empty(),
+                context.getBean(BuildEvidencePackage.class),
+                context.getBean(MaterializeEvidenceSourceReferences.class),
+                new ActivityEvidenceRetrievalOptions(SEARCH_LIMIT, SEARCH_LIMIT, SEARCH_LIMIT, 200, 5, 5));
+        List<MissionMaterial> frozenSources = List.of(new MissionMaterial(
+                UUID.randomUUID(), visualReference.materialId(), visualReference.materialVersionId(),
+                visualReference.documentNodeId()));
+        LearningObjective objective = new LearningObjective(
+                UUID.randomUUID(), "The radial nerve", "radial nerve", "Upper limb innervation",
+                1, LearningObjectiveStatus.ACTIVE, Instant.EPOCH);
+        UUID missionId = UUID.randomUUID();
+
+        ActivityEvidencePort.Evidence textOnly = adapter.retrieve(
+                activityRequest(missionId, topicId, frozenSources, objective, false));
+        ActivityEvidencePort.Evidence visual = adapter.retrieve(
+                activityRequest(missionId, topicId, frozenSources, objective, true));
+
+        assertThat(textOnly.sourceReferenceIds()).isNotEmpty();
+        ResolveSourceReference resolver = context.getBean(ResolveSourceReference.class);
+        assertThat(textOnly.sourceReferenceIds()).allSatisfy(id -> {
+            SourceReference source = resolver.execute(new ResolveSourceReference.Query(id));
+            assertThat(source.chunkId()).isNotNull();
+            assertThat(source.documentNodeId()).isEqualTo(visualReference.documentNodeId());
+        });
+        assertThat(visual.sourceReferenceIds()).containsAll(textOnly.sourceReferenceIds())
+                .contains(visualReference.sourceReferenceId())
+                .hasSize(textOnly.sourceReferenceIds().size() + 1);
+    }
+
+    private ActivityEvidencePort.Request activityRequest(
+            UUID missionId, UUID topicId, List<MissionMaterial> frozenSources,
+            LearningObjective objective, boolean visualRequired) {
+        LearningActionConstraints constraints = new LearningActionConstraints(
+                SourceRequirement.REQUIRED, visualRequired, false, null, null, LearningActivityIntent.STANDARD);
+        NextLearningAction action = new NextLearningAction(
+                LearningActionType.UNDERSTAND, objective.id(), objective.conceptKey(),
+                LearningDifficulty.FOUNDATIONAL, "ANATOMY_FIXTURE", true, constraints);
+        return new ActivityEvidencePort.Request(
+                ownerId, missionId, topicId, StudyMissionGroundingMode.STRICT_SOURCE, frozenSources, objective, action);
     }
 
     private void assertResolvedEvidence(GateResult result) {
@@ -240,17 +319,19 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
         return topicId;
     }
 
-    private UUID insertSupportedVisual(UUID versionId, UUID nodeId, UUID chunkId) {
-        UUID visualId = seeder.deriveUuid("visual", "phase4-radial-supported");
+    private UUID insertLinkedVisual(
+            String key, UUID versionId, UUID nodeId, UUID chunkId, int page,
+            String caption, String nearbyText, String status) {
+        UUID visualId = seeder.deriveUuid("visual", key);
         jdbc.sql("""
                 INSERT INTO visual_assets(
                     id,material_version_id,document_node_id,page_number,storage_key,visual_type,
                     caption,nearby_text,interpretation_status,content_hash,created_at)
-                VALUES (:id,:version,:node,20,:storage,'ANATOMY_DIAGRAM',
-                        'Synthetic radial nerve diagram','Radial nerve and wrist extension',
-                        'SUPPORTED',:hash,CURRENT_TIMESTAMP)
+                VALUES (:id,:version,:node,:page,:storage,'ANATOMY_DIAGRAM',
+                        :caption,:nearby,:status,:hash,CURRENT_TIMESTAMP)
                 """).param("id", visualId).param("version", versionId).param("node", nodeId)
-                .param("storage", "private/phase4-gate/" + visualId)
+                .param("page", page).param("storage", "private/phase4-gate/" + visualId)
+                .param("caption", caption).param("nearby", nearbyText).param("status", status)
                 .param("hash", visualId.toString()).update();
         jdbc.sql("""
                 INSERT INTO chunk_visual_links(

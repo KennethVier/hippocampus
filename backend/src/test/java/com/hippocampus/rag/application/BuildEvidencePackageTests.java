@@ -11,9 +11,12 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.hippocampus.rag.application.BuildEvidencePackage.VisualIntent;
 import com.hippocampus.rag.domain.EvidenceLimitationCode;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.EvidencePackageBudget;
@@ -101,10 +104,10 @@ class BuildEvidencePackageTests {
     void insufficientMayBeEmptyAndFailedMustBeEmptyWithoutVisualQuery() {
         FakeVisualRepository repository = new FakeVisualRepository(List.of());
         BuildEvidencePackage useCase = new BuildEvidencePackage(repository);
-        EvidencePackage insufficient = useCase.execute(command(
+        EvidencePackage insufficient = useCase.execute(visualCommand(
                 scope(GroundingMode.GENERAL_KNOWLEDGE, Set.of()), List.of(), RetrievalQuality.INSUFFICIENT,
                 new EvidencePackageBudget(1, 1)));
-        EvidencePackage failed = useCase.execute(command(
+        EvidencePackage failed = useCase.execute(visualCommand(
                 scope(GroundingMode.STRICT_SOURCE, Set.of()), List.of(), RetrievalQuality.FAILED,
                 new EvidencePackageBudget(1, 1)));
 
@@ -124,15 +127,19 @@ class BuildEvidencePackageTests {
         HybridCandidate second = candidate(uuid(11), NODE);
         UUID laterPageVisual = uuid(31);
         UUID firstVisual = uuid(30);
+        EvidenceVisualSource duplicate = visual(second.chunkId(), firstVisual, 2, "SUPPORTED", "REFERENCES");
         List<EvidenceVisualSource> sources = List.of(
-                visual(second.chunkId(), firstVisual, 2, "SUPPORTED", "REFERENCES"),
+                duplicate,
                 visual(first.chunkId(), laterPageVisual, 9, "SUPPORTED", "NEARBY"),
-                visual(first.chunkId(), firstVisual, 2, "SUPPORTED", "CAPTION_FOR"));
+                visual(first.chunkId(), firstVisual, 2, "SUPPORTED", "CAPTION_FOR"),
+                duplicate);
 
-        EvidencePackage evidence = builder(sources).execute(command(
-                scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(first, second),
+        FakeVisualRepository repository = new FakeVisualRepository(sources);
+        EvidencePackage evidence = new BuildEvidencePackage(repository).execute(visualCommand(
+                scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(first, second, candidate(uuid(12), NODE)),
                 RetrievalQuality.STRONG, new EvidencePackageBudget(2, 2)));
 
+        assertThat(repository.requestedChunkIds).containsExactlyInAnyOrder(first.chunkId(), second.chunkId());
         assertThat(evidence.visuals()).extracting(visual -> visual.visualId())
                 .containsExactly(firstVisual, laterPageVisual);
         assertThat(evidence.visuals().getFirst().linkedChunkIds())
@@ -140,9 +147,118 @@ class BuildEvidencePackageTests {
         assertThat(evidence.visuals().getFirst().relationshipTypes())
                 .containsExactlyInAnyOrder("CAPTION_FOR", "REFERENCES");
         assertThat(evidence.sourceReferences().stream()
-                .filter(reference -> reference.kind() == EvidenceReferenceKind.VISUAL)).hasSize(2);
+                .filter(reference -> reference.kind() == EvidenceReferenceKind.VISUAL)
+                .map(reference -> reference.visualId())).containsExactly(firstVisual, laterPageVisual);
         assertThat(evidence.retrievalDiagnostics().selectedVisualIds())
                 .containsExactly(firstVisual, laterPageVisual);
+    }
+
+    @Test
+    void ranksCaptionAndNearbyConceptMatchesAboveGenericAnatomyWords() {
+        HybridCandidate chunk = candidate(uuid(10), NODE);
+        EvidenceVisualSource unrelated = visual(chunk.chunkId(), uuid(20), NODE, 1,
+                "Median nerve anatomy figure", "Pronator teres", "SUPPORTED", "REFERENCES");
+        EvidenceVisualSource nearbyMatch = visual(chunk.chunkId(), uuid(21), NODE, 2,
+                "Figure 2", "The radial nerve controls wrist extension.", "SUPPORTED", "NEARBY");
+        EvidenceVisualSource captionMatch = visual(chunk.chunkId(), uuid(22), NODE, 3,
+                "Radial nerve and wrist extension", null, "SUPPORTED", "NEARBY");
+        EvidenceVisualSource shortCaption = visual(chunk.chunkId(), uuid(23), NODE, 4,
+                "Radial nerve", null, "SUPPORTED", "NEARBY");
+
+        BuildEvidencePackage.Command command = new BuildEvidencePackage.Command(
+                scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
+                new EvidencePackageBudget(1, 3), "Show the RADIAL nerve wrist extension anatomy figure.",
+                "radial nerve", VisualIntent.INTERPRETATION_REQUIRED);
+        EvidencePackage evidence = builder(List.of(unrelated, nearbyMatch, captionMatch, shortCaption)).execute(command);
+
+        assertThat(evidence.visuals()).extracting(visual -> visual.visualId())
+                .containsExactly(captionMatch.visualId(), nearbyMatch.visualId(), shortCaption.visualId());
+        assertThat(evidence)
+                .isEqualTo(builder(List.of(shortCaption, captionMatch, nearbyMatch, unrelated)).execute(command));
+        assertThat(codes(evidence)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "posterior-cord, Posterior cord branches, POSTERIOR—CORD branches, Lateral cord branches",
+        "radial_nerve, Radial nerve injury, Radial nerve injury, Median nerve injury"
+    })
+    void requiresTheIntendedConceptEvenWhenAnotherStructureSharesContext(
+            String concept, String query, String matchingText, String distractorText) {
+        HybridCandidate chunk = candidate(uuid(10), NODE);
+        EvidenceVisualSource distractor = visual(chunk.chunkId(), uuid(20), NODE, 1,
+                distractorText, null, "SUPPORTED", "REFERENCES");
+        EvidenceVisualSource captionMatch = visual(chunk.chunkId(), uuid(21), NODE, 2,
+                matchingText, null, "SUPPORTED", "NEARBY");
+        EvidenceVisualSource nearbyMatch = visual(chunk.chunkId(), uuid(22), NODE, 3,
+                "Figure 3", matchingText, "SUPPORTED", "NEARBY");
+        BuildEvidencePackage.Command command = new BuildEvidencePackage.Command(
+                scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
+                new EvidencePackageBudget(1, 3), query, concept, VisualIntent.INTERPRETATION_REQUIRED);
+
+        EvidencePackage evidence = builder(List.of(distractor, nearbyMatch, captionMatch)).execute(command);
+
+        assertThat(evidence.visuals()).extracting(visual -> visual.visualId())
+                .containsExactly(captionMatch.visualId(), nearbyMatch.visualId());
+        assertThat(builder(List.of(distractor)).execute(command).visuals()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" ", "nerve injury", "posterior"})
+    void omitsVisualsWithoutAReliableIntendedConcept(String concept) {
+        HybridCandidate chunk = candidate(uuid(10), NODE);
+        FakeVisualRepository repository = new FakeVisualRepository(List.of(
+                visual(chunk.chunkId(), uuid(20), NODE, 1, "Radial nerve injury", null, "SUPPORTED", "REFERENCES")));
+        BuildEvidencePackage.Command command = new BuildEvidencePackage.Command(
+                scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
+                new EvidencePackageBudget(1, 1), "Radial nerve injury", concept, VisualIntent.SOURCE_REFERENCE_ONLY);
+
+        EvidencePackage evidence = new BuildEvidencePackage(repository).execute(command);
+
+        assertThat(repository.calls).isZero();
+        assertThat(evidence.visuals()).isEmpty();
+        assertThat(evidence.chunks()).hasSize(1);
+    }
+
+    @Test
+    void usesChunkRankNodeAndRelationshipBeforePageForEqualConceptMatches() {
+        HybridCandidate first = candidate(uuid(10), NODE);
+        HybridCandidate second = candidate(uuid(11), NODE);
+        EvidenceVisualSource laterRank = visual(second.chunkId(), uuid(20), 1, "SUPPORTED", "REFERENCES");
+        EvidenceVisualSource otherNode = visual(first.chunkId(), uuid(21), uuid(6), 2,
+                "Posterior cord", null, "SUPPORTED", "REFERENCES");
+        EvidenceVisualSource nearby = visual(first.chunkId(), uuid(22), 3, "SUPPORTED", "NEARBY");
+        EvidenceVisualSource sameNodeReference = visual(first.chunkId(), uuid(23), 4, "SUPPORTED", "REFERENCES");
+
+        EvidencePackage evidence = builder(List.of(laterRank, otherNode, nearby, sameNodeReference)).execute(
+                visualCommand(scope(GroundingMode.STRICT_SOURCE, Set.of()), List.of(first, second),
+                        RetrievalQuality.STRONG, new EvidencePackageBudget(2, 2)));
+
+        assertThat(evidence.visuals()).extracting(visual -> visual.visualId())
+                .containsExactly(sameNodeReference.visualId(), otherNode.visualId());
+        assertThat(codes(evidence)).containsExactly(EvidenceLimitationCode.VISUAL_BUDGET_APPLIED);
+    }
+
+    @Test
+    void textOnlySkipsVisualLookupAndExplicitIntentWithNoMatchKeepsTextEvidence() {
+        HybridCandidate chunk = candidate(uuid(10), NODE);
+        FakeVisualRepository repository = new FakeVisualRepository(List.of(
+                visual(chunk.chunkId(), uuid(20), NODE, 1, "Lateral cord", "Branches of the brachial plexus",
+                        "SUPPORTED", "REFERENCES")));
+        BuildEvidencePackage builder = new BuildEvidencePackage(repository);
+        RetrievalScope scope = scope(GroundingMode.STRICT_SOURCE, Set.of(NODE));
+        EvidencePackageBudget budget = new EvidencePackageBudget(1, 1);
+
+        EvidencePackage textOnly = builder.execute(command(scope, List.of(chunk), RetrievalQuality.STRONG, budget));
+        assertThat(repository.calls).isZero();
+        assertThat(textOnly.visuals()).isEmpty();
+        assertThat(textOnly.sourceReferences()).extracting(reference -> reference.chunkId())
+                .containsExactly(chunk.chunkId());
+
+        EvidencePackage noMatch = builder.execute(visualCommand(scope, List.of(chunk), RetrievalQuality.STRONG, budget));
+        assertThat(repository.calls).isOne();
+        assertThat(noMatch).isEqualTo(textOnly);
     }
 
     @Test
@@ -155,7 +271,7 @@ class BuildEvidencePackageTests {
         sources.add(visual(chunk.chunkId(), uuid(33), 4, "UNSUPPORTED", "NEARBY"));
         sources.add(visual(chunk.chunkId(), uuid(34), 5, "FAILED", "NEARBY"));
 
-        EvidencePackage evidence = builder(sources).execute(command(
+        EvidencePackage evidence = builder(sources).execute(visualCommand(
                 scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk),
                 RetrievalQuality.LIMITED, new EvidencePackageBudget(1, 1)));
 
@@ -164,9 +280,43 @@ class BuildEvidencePackageTests {
             assertThat(visual.interpretationStatus()).isEqualTo("LIMITED");
         });
         assertThat(codes(evidence)).containsExactly(
-                EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION,
                 EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS,
-                EvidenceLimitationCode.VISUAL_BUDGET_APPLIED);
+                EvidenceLimitationCode.VISUAL_BUDGET_APPLIED,
+                EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION);
+    }
+
+    @Test
+    void allowsUnassessedReferencesOnlyWithExplicitIntentAndPreservesInsufficientQuality() {
+        HybridCandidate chunk = candidate(uuid(10), NODE);
+        BuildEvidencePackage builder = builder(List.of(
+                visual(chunk.chunkId(), uuid(30), 1, "UNASSESSED", "NEARBY"),
+                visual(chunk.chunkId(), uuid(31), 2, "LIMITED", "NEARBY"),
+                visual(chunk.chunkId(), uuid(32), 3, "UNSUPPORTED", "NEARBY"),
+                visual(chunk.chunkId(), uuid(33), 4, "FAILED", "NEARBY")));
+        RetrievalScope scope = scope(GroundingMode.STRICT_SOURCE, Set.of(NODE));
+        EvidencePackageBudget budget = new EvidencePackageBudget(1, 5);
+        EvidencePackage textOnly = builder.execute(command(
+                scope, List.of(chunk), RetrievalQuality.INSUFFICIENT, budget));
+        EvidencePackage evidence = builder.execute(new BuildEvidencePackage.Command(
+                scope, List.of(chunk), RetrievalQuality.INSUFFICIENT, budget,
+                "Posterior cord", "Posterior cord", VisualIntent.SOURCE_REFERENCE_ONLY));
+
+        assertThat(evidence.visuals()).extracting(visual -> visual.interpretationStatus())
+                .containsExactly("UNASSESSED", "LIMITED");
+        assertThat(evidence.quality()).isEqualTo(textOnly.quality()).isEqualTo(RetrievalQuality.INSUFFICIENT);
+        assertThat(evidence.chunks()).isEqualTo(textOnly.chunks());
+        assertThat(evidence.sourceReferences().getFirst()).isEqualTo(textOnly.sourceReferences().getFirst());
+        assertThat(evidence.sourceReferences().subList(1, 3)).allSatisfy(reference -> {
+            assertThat(reference.kind()).isEqualTo(EvidenceReferenceKind.VISUAL);
+            assertThat(reference.documentNodeId()).isEqualTo(NODE);
+            assertThat(reference.materialId()).isEqualTo(MATERIAL);
+            assertThat(reference.materialVersionId()).isEqualTo(VERSION);
+            assertThat(reference.chunkId()).isNull();
+        }).extracting(reference -> reference.visualId()).containsExactly(uuid(30), uuid(31));
+        assertThat(codes(evidence)).containsExactly(
+                EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS,
+                EvidenceLimitationCode.UNASSESSED_VISUAL_REFERENCE_ONLY,
+                EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION);
     }
 
     @Test
@@ -181,13 +331,13 @@ class BuildEvidencePackageTests {
                 chunk.chunkId(), first.visualId(), MATERIAL, VERSION, NODE, 2, first.visualType(),
                 first.caption(), first.nearbyText(), first.interpretationStatus(), first.relationshipType());
 
-        assertThatThrownBy(() -> builder(List.of(unselected)).execute(command(
+        assertThatThrownBy(() -> builder(List.of(unselected)).execute(visualCommand(
                 scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
                 new EvidencePackageBudget(1, 1)))).hasMessageContaining("outside selected authorized scope");
-        assertThatThrownBy(() -> builder(List.of(wrongMaterial)).execute(command(
+        assertThatThrownBy(() -> builder(List.of(wrongMaterial)).execute(visualCommand(
                 scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
                 new EvidencePackageBudget(1, 1)))).hasMessageContaining("outside selected authorized scope");
-        assertThatThrownBy(() -> builder(List.of(first, conflict)).execute(command(
+        assertThatThrownBy(() -> builder(List.of(first, conflict)).execute(visualCommand(
                 scope(GroundingMode.STRICT_SOURCE, Set.of(NODE)), List.of(chunk), RetrievalQuality.STRONG,
                 new EvidencePackageBudget(1, 1)))).hasMessageContaining("conflicting metadata");
     }
@@ -213,7 +363,15 @@ class BuildEvidencePackageTests {
     private static BuildEvidencePackage.Command command(
             RetrievalScope scope, List<HybridCandidate> candidates, RetrievalQuality quality,
             EvidencePackageBudget budget) {
-        return new BuildEvidencePackage.Command(scope, candidates, quality, budget);
+        return new BuildEvidencePackage.Command(scope, candidates, quality, budget,
+                "Posterior cord", null, VisualIntent.TEXT_ONLY);
+    }
+
+    private static BuildEvidencePackage.Command visualCommand(
+            RetrievalScope scope, List<HybridCandidate> candidates, RetrievalQuality quality,
+            EvidencePackageBudget budget) {
+        return new BuildEvidencePackage.Command(scope, candidates, quality, budget,
+                "Posterior cord", "Posterior cord", VisualIntent.INTERPRETATION_REQUIRED);
     }
 
     private static RetrievalScope scope(GroundingMode mode, Set<UUID> nodes) {
@@ -242,9 +400,15 @@ class BuildEvidencePackageTests {
 
     private static EvidenceVisualSource visual(
             UUID chunkId, UUID visualId, int page, String status, String relationship) {
+        return visual(chunkId, visualId, NODE, page, "Posterior cord", null, status, relationship);
+    }
+
+    private static EvidenceVisualSource visual(
+            UUID chunkId, UUID visualId, UUID node, int page,
+            String caption, String nearby, String status, String relationship) {
         return new EvidenceVisualSource(
-                chunkId, visualId, MATERIAL, VERSION, NODE, page, "ANATOMY_DIAGRAM",
-                "Caption", "Nearby", status, relationship);
+                chunkId, visualId, MATERIAL, VERSION, node, page, "ANATOMY_DIAGRAM",
+                caption, nearby, status, relationship);
     }
 
     private static List<EvidenceLimitationCode> codes(EvidencePackage evidence) {
@@ -258,6 +422,7 @@ class BuildEvidencePackageTests {
     private static final class FakeVisualRepository implements EvidenceVisualRepository {
         private final List<EvidenceVisualSource> sources;
         private int calls;
+        private Set<UUID> requestedChunkIds;
 
         private FakeVisualRepository(List<EvidenceVisualSource> sources) {
             this.sources = sources;
@@ -266,6 +431,7 @@ class BuildEvidencePackageTests {
         @Override
         public List<EvidenceVisualSource> findLinkedVisuals(RetrievalScope scope, Set<UUID> selectedChunkIds) {
             calls++;
+            requestedChunkIds = selectedChunkIds;
             return sources;
         }
     }

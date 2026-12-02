@@ -1,14 +1,19 @@
 package com.hippocampus.rag.application;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 import com.hippocampus.rag.domain.EvidenceChunk;
 import com.hippocampus.rag.domain.EvidenceLimitation;
@@ -25,6 +30,26 @@ import com.hippocampus.rag.port.EvidenceVisualRepository;
 import com.hippocampus.rag.port.EvidenceVisualSource;
 
 public final class BuildEvidencePackage {
+    private static final Pattern CONCEPT_TOKEN = Pattern.compile("\\p{L}[\\p{L}\\p{M}\\p{N}]+");
+    private static final Pattern ANCHOR_TOKEN = Pattern.compile("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*");
+    private static final Set<String> GENERIC_TERMS = Set.of(
+            "all", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it",
+            "of", "on", "or", "that", "the", "their", "this", "to", "using", "what", "where",
+            "which", "with", "about", "can", "could", "does", "how", "will", "would", "show", "find",
+            "identify", "describe", "explain", "compare", "label", "labels", "review", "study",
+            "source", "page", "section", "figure", "figures", "fig", "image", "images", "diagram",
+            "diagrams", "illustration", "illustrations", "visual", "visuals", "anatomy", "anatomical",
+            "structure", "structures");
+    private static final Set<String> BROAD_ANATOMY_TERMS = Set.of(
+            "nerve", "nerves", "muscle", "muscles", "artery", "arteries", "vein", "veins", "bone", "bones");
+
+    private static final Set<String> GENERIC_ANCHOR_TERMS = Set.of(
+            "cord", "cords", "branch", "branches", "injury", "injuries", "function", "functions",
+            "distribution", "course", "clinical", "overview", "region", "regions", "extension", "flexion");
+    private static final Set<String> ANATOMICAL_QUALIFIERS = Set.of(
+            "anterior", "posterior", "medial", "lateral", "superior", "inferior", "proximal", "distal",
+            "dorsal", "ventral", "upper", "lower", "left", "right");
+
     private final EvidenceVisualRepository visuals;
 
     public BuildEvidencePackage(EvidenceVisualRepository visuals) {
@@ -63,15 +88,19 @@ public final class BuildEvidencePackage {
             }
         }
 
-        Map<UUID, SelectedChunk> selectedByChunk = new LinkedHashMap<>();
-        selectedCandidates.forEach(candidate -> selectedByChunk.put(
-                candidate.chunkId(), new SelectedChunk(selectedByChunk.size() + 1, candidate)));
-        List<EvidenceVisual> eligibleVisuals = collectVisuals(command.scope(), selectedByChunk, limitationCodes);
+        List<EvidenceVisual> eligibleVisuals = collectVisuals(command, selectedCandidates, limitationCodes);
         if (eligibleVisuals.size() > command.budget().maxVisuals()) {
             limitationCodes.add(EvidenceLimitationCode.VISUAL_BUDGET_APPLIED);
         }
         List<EvidenceVisual> selectedVisuals = List.copyOf(eligibleVisuals.subList(
                 0, Math.min(command.budget().maxVisuals(), eligibleVisuals.size())));
+        for (EvidenceVisual visual : selectedVisuals) {
+            if ("LIMITED".equals(visual.interpretationStatus())) {
+                limitationCodes.add(EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION);
+            } else if ("UNASSESSED".equals(visual.interpretationStatus())) {
+                limitationCodes.add(EvidenceLimitationCode.UNASSESSED_VISUAL_REFERENCE_ONLY);
+            }
+        }
         if (command.quality() == RetrievalQuality.INSUFFICIENT && chunks.isEmpty()) {
             limitationCodes.add(EvidenceLimitationCode.INSUFFICIENT_EVIDENCE);
         }
@@ -112,17 +141,23 @@ public final class BuildEvidencePackage {
     }
 
     private List<EvidenceVisual> collectVisuals(
-            RetrievalScope scope,
-            Map<UUID, SelectedChunk> selectedByChunk,
-            LinkedHashSet<EvidenceLimitationCode> limitations) {
-        if (selectedByChunk.isEmpty()) {
+            Command command, List<HybridCandidate> selectedCandidates, Set<EvidenceLimitationCode> limitations) {
+        if (command.visualIntent() == VisualIntent.TEXT_ONLY || selectedCandidates.isEmpty()) {
             return List.of();
         }
+        List<String> concept = normalizedWords(command.intendedVisualConcept());
+        if (!isSpecificConcept(concept)) {
+            return List.of();
+        }
+        Set<String> queryTerms = conceptTerms(command.retrievalQuery());
+        RetrievalScope scope = command.scope();
+        Map<UUID, SelectedChunk> selectedByChunk = new LinkedHashMap<>();
+        selectedCandidates.forEach(candidate -> selectedByChunk.put(
+                candidate.chunkId(), new SelectedChunk(selectedByChunk.size() + 1, candidate)));
         List<EvidenceVisualSource> sources = Objects.requireNonNull(
                 visuals.findLinkedVisuals(scope, Set.copyOf(selectedByChunk.keySet())),
                 "visual repository must not return null");
         Map<UUID, VisualAccumulator> byVisual = new LinkedHashMap<>();
-        Map<UUID, EvidenceVisualSource> canonicalSources = new LinkedHashMap<>();
         for (EvidenceVisualSource source : sources) {
             Objects.requireNonNull(source, "visual repository rows must not contain null");
             SelectedChunk selected = selectedByChunk.get(source.selectedChunkId());
@@ -132,32 +167,67 @@ public final class BuildEvidencePackage {
                     || !scope.allows(source.materialVersionId(), source.documentNodeId())) {
                 throw new IllegalStateException("visual repository returned evidence outside selected authorized scope");
             }
-            EvidenceVisualSource canonical = canonicalSources.putIfAbsent(source.visualId(), source);
-            if (canonical != null && !VisualAccumulator.sameMetadata(canonical, source)) {
-                throw new IllegalStateException("conflicting metadata for linked visual " + source.visualId());
-            }
-            switch (source.interpretationStatus()) {
-                case "SUPPORTED" -> byVisual.computeIfAbsent(
-                        source.visualId(), ignored -> new VisualAccumulator(source, selected.rank()))
-                        .add(source, selected.rank());
-                case "LIMITED" -> {
-                    limitations.add(EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION);
-                    byVisual.computeIfAbsent(
-                            source.visualId(), ignored -> new VisualAccumulator(source, selected.rank()))
-                            .add(source, selected.rank());
-                }
-                case "UNASSESSED", "UNSUPPORTED", "FAILED" ->
-                        limitations.add(EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS);
+            byVisual.computeIfAbsent(source.visualId(), ignored -> new VisualAccumulator(source))
+                    .add(source, selected);
+        }
+        List<RankedVisual> relevantVisuals = new ArrayList<>();
+        for (VisualAccumulator visual : byVisual.values()) {
+            boolean allowed = switch (visual.canonical.interpretationStatus()) {
+                case "SUPPORTED", "LIMITED" -> true;
+                case "UNASSESSED" -> command.visualIntent() == VisualIntent.SOURCE_REFERENCE_ONLY;
+                case "UNSUPPORTED", "FAILED" -> false;
                 default -> throw new IllegalStateException("visual repository returned unknown interpretation status");
+            };
+            if (!visual.mentionsConcept(concept)) {
+                continue;
+            }
+            if (allowed) {
+                relevantVisuals.add(visual.toRankedVisual(visual.relevance(queryTerms)));
+            } else {
+                limitations.add(EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS);
             }
         }
-        return byVisual.values().stream()
-                .map(VisualAccumulator::toEvidenceVisual)
-                .sorted(Comparator.comparingInt(VisualAccumulatorResult::firstRank)
+        return relevantVisuals.stream()
+                .sorted(Comparator.comparingInt(RankedVisual::relevance).reversed()
+                        .thenComparingInt(RankedVisual::firstRank)
+                        .thenComparing(Comparator.comparingInt(RankedVisual::association).reversed())
                         .thenComparingInt(result -> result.visual().pageNumber())
                         .thenComparing(result -> result.visual().visualId()))
-                .map(VisualAccumulatorResult::visual)
+                .map(RankedVisual::visual)
                 .toList();
+    }
+
+    private static Set<String> conceptTerms(String text) {
+        if (text == null) {
+            return Set.of();
+        }
+        Set<String> terms = new LinkedHashSet<>();
+        var tokens = CONCEPT_TOKEN.matcher(text.toLowerCase(Locale.ROOT));
+        while (tokens.find()) {
+            String term = tokens.group();
+            if (!GENERIC_TERMS.contains(term)) {
+                terms.add(term);
+            }
+        }
+        return terms;
+    }
+
+    private static List<String> normalizedWords(String text) {
+        if (text == null) {
+            return List.of();
+        }
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        return ANCHOR_TOKEN.matcher(normalized).results().map(MatchResult::group).toList();
+    }
+
+    private static boolean isSpecificConcept(List<String> concept) {
+        if (concept.size() == 1 && ANATOMICAL_QUALIFIERS.contains(concept.getFirst())) {
+            return false;
+        }
+        return concept.stream().anyMatch(term -> CONCEPT_TOKEN.matcher(term).matches()
+                && !GENERIC_TERMS.contains(term)
+                && !BROAD_ANATOMY_TERMS.contains(term)
+                && !GENERIC_ANCHOR_TERMS.contains(term));
     }
 
     private static List<EvidenceSourceReference> sourceReferences(
@@ -203,38 +273,80 @@ public final class BuildEvidencePackage {
             RetrievalScope scope,
             List<HybridCandidate> rankedCandidates,
             RetrievalQuality quality,
-            EvidencePackageBudget budget) {
+            EvidencePackageBudget budget,
+            String retrievalQuery,
+            String intendedVisualConcept,
+            VisualIntent visualIntent) {
         public Command {
             Objects.requireNonNull(scope, "scope must not be null");
             rankedCandidates = List.copyOf(Objects.requireNonNull(
                     rankedCandidates, "rankedCandidates must not be null"));
             Objects.requireNonNull(quality, "quality must not be null");
             Objects.requireNonNull(budget, "budget must not be null");
+            Objects.requireNonNull(retrievalQuery, "retrievalQuery must not be null");
+            Objects.requireNonNull(visualIntent, "visualIntent must not be null");
+            if (visualIntent != VisualIntent.TEXT_ONLY && retrievalQuery.isBlank()) {
+                throw new IllegalArgumentException("visual retrieval requires a query");
+            }
         }
+    }
+
+    public enum VisualIntent {
+        TEXT_ONLY,
+        /** Original source metadata with no claim about image interpretation. */
+        SOURCE_REFERENCE_ONLY,
+        INTERPRETATION_REQUIRED
     }
 
     private static final class VisualAccumulator {
         private final EvidenceVisualSource canonical;
         private final Set<UUID> linkedChunkIds = new LinkedHashSet<>();
         private final Set<String> relationshipTypes = new LinkedHashSet<>();
-        private int firstRank;
+        private int firstRank = Integer.MAX_VALUE;
+        private int association;
 
-        private VisualAccumulator(EvidenceVisualSource canonical, int firstRank) {
+        private VisualAccumulator(EvidenceVisualSource canonical) {
             this.canonical = canonical;
-            this.firstRank = firstRank;
         }
 
-        private void add(EvidenceVisualSource source, int rank) {
+        private void add(EvidenceVisualSource source, SelectedChunk selected) {
             if (!sameMetadata(canonical, source)) {
                 throw new IllegalStateException("conflicting metadata for linked visual " + canonical.visualId());
             }
             linkedChunkIds.add(source.selectedChunkId());
             relationshipTypes.add(source.relationshipType());
-            firstRank = Math.min(firstRank, rank);
+            firstRank = Math.min(firstRank, selected.rank());
+            boolean sameNode = source.documentNodeId() != null
+                    && source.documentNodeId().equals(selected.candidate().documentNodeId());
+            boolean directLink = "CAPTION_FOR".equals(source.relationshipType())
+                    || "REFERENCES".equals(source.relationshipType());
+            association = Math.max(association, (sameNode ? 1 : 0) + (directLink ? 2 : 0));
         }
 
-        private VisualAccumulatorResult toEvidenceVisual() {
-            return new VisualAccumulatorResult(firstRank, new EvidenceVisual(
+        private boolean mentionsConcept(List<String> concept) {
+            return Collections.indexOfSubList(normalizedWords(canonical.caption()), concept) >= 0
+                    || Collections.indexOfSubList(normalizedWords(canonical.nearbyText()), concept) >= 0;
+        }
+
+        private int relevance(Set<String> queryTerms) {
+            Set<String> caption = conceptTerms(canonical.caption());
+            Set<String> nearby = conceptTerms(canonical.nearbyText());
+            int score = 0;
+            int matches = 0;
+            for (String term : queryTerms) {
+                boolean inCaption = caption.contains(term);
+                if (inCaption || nearby.contains(term)) {
+                    matches++;
+                    if (!BROAD_ANATOMY_TERMS.contains(term)) {
+                        score += inCaption ? 2 : 1;
+                    }
+                }
+            }
+            return matches >= Math.min(2, queryTerms.size()) ? score : 0;
+        }
+
+        private RankedVisual toRankedVisual(int relevance) {
+            return new RankedVisual(relevance, firstRank, association, new EvidenceVisual(
                     canonical.visualId(), canonical.materialId(), canonical.materialVersionId(),
                     canonical.documentNodeId(), canonical.pageNumber(), canonical.visualType(), canonical.caption(),
                     canonical.nearbyText(), canonical.interpretationStatus(), linkedChunkIds, relationshipTypes));
@@ -253,7 +365,7 @@ public final class BuildEvidencePackage {
         }
     }
 
-    private record VisualAccumulatorResult(int firstRank, EvidenceVisual visual) {}
+    private record RankedVisual(int relevance, int firstRank, int association, EvidenceVisual visual) {}
 
     private record SelectedChunk(int rank, HybridCandidate candidate) {}
 }
