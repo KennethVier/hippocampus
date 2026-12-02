@@ -15,6 +15,7 @@ import com.hippocampus.learning.domain.MissionMaterial;
 import com.hippocampus.learning.port.ActivityEvidencePort;
 import com.hippocampus.materials.domain.SourceReference;
 import com.hippocampus.rag.application.BuildEvidencePackage;
+import com.hippocampus.rag.application.BuildEvidencePackage.VisualIntent;
 import com.hippocampus.rag.application.BuildRetrievalScope;
 import com.hippocampus.rag.application.HybridCandidate;
 import com.hippocampus.rag.application.HybridCandidateMerger;
@@ -90,11 +91,16 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
 
         List<HybridCandidate> candidates = retrieveCandidates(frozenScope, query);
         RetrievalQuality quality = retrievalQuality(candidates);
+        VisualIntent visualIntent = request.action().constraints().visualRequired()
+                ? VisualIntent.INTERPRETATION_REQUIRED : VisualIntent.TEXT_ONLY;
         EvidencePackage evidencePackage = buildEvidencePackage.execute(new BuildEvidencePackage.Command(
                 frozenScope,
                 candidates,
                 quality,
-                new EvidencePackageBudget(options.maxChunks(), options.maxVisuals())));
+                new EvidencePackageBudget(options.maxChunks(), options.maxVisuals()),
+                query,
+                intendedVisualConcept(request),
+                visualIntent));
         Set<UUID> sourceReferenceIds = materializeSourceReferences.execute(evidencePackage).stream()
                 .map(SourceReference::sourceReferenceId)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -189,6 +195,20 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
             return objective;
         }
         return objective + " " + conceptKey;
+    }
+
+    private static String intendedVisualConcept(Request request) {
+        var objective = request.objective();
+        String conceptKey = request.action().conceptKey();
+        if (conceptKey == null || conceptKey.equals(objective.objectiveText())) {
+            conceptKey = objective.conceptKey();
+        }
+        if (conceptKey == null || conceptKey.isBlank() || conceptKey.equals(objective.objectiveText())
+                || conceptKey.startsWith("topic:") || conceptKey.startsWith("subtopic:")) {
+            // Scope keys identify the learning target by ID. Its display name supplies the textual concept.
+            return objective.displayName();
+        }
+        return conceptKey;
     }
 
     private static RetrievalQuality retrievalQuality(List<HybridCandidate> candidates) {

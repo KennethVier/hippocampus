@@ -2344,7 +2344,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** RAG
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Allow source images to participate in EvidencePackage.
 - **Build:** Retrieve linked VisualAssets using chunk/node/caption/nearby-text relevance and task need.
 - **How it works:** Text grounding still controls source scope.
@@ -2353,7 +2353,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Relevant source figure accompanies evidence.
 - **Definition of Done:** Visual retrieval tests pass.
 - **Authority:** Documents 13,14
-- **Evidence / link:** _To be recorded during implementation_
+- **Evidence / link:** Focused validation passed (21 tests, 0 failures, 0 errors, 0 skipped): 14 in `BuildEvidencePackageTests`, 6 in `JdbcEvidenceVisualRepositoryIntegrationTests`, and 1 in `Phase4RetrievalGateIntegrationTests`, including the Golden anatomy fixture and PostgreSQL source-scope checks. The product owner reported independent implementation approval and a scoped security pass. Full backend `clean verify` is deferred to GitHub CI.
 - **Notes / blockers:** _None_
 
 ## P9-02 — Enable validated multimodal provider route

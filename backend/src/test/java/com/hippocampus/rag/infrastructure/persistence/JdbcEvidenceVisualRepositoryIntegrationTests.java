@@ -14,6 +14,7 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.hippocampus.rag.application.BuildEvidencePackage;
+import com.hippocampus.rag.application.BuildEvidencePackage.VisualIntent;
 import com.hippocampus.rag.application.HybridCandidate;
 import com.hippocampus.rag.application.HybridLexicalSignal;
 import com.hippocampus.rag.domain.EvidenceLimitationCode;
@@ -46,9 +47,9 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             UUID supported = insertVisual(jdbc, material.activeVersion(), node, 8,
                     "ANATOMY_DIAGRAM", "Brachial plexus caption", "Roots and trunks", "SUPPORTED");
             UUID limited = insertVisual(jdbc, material.activeVersion(), node, 9,
-                    "CHART", "Limited caption", null, "LIMITED");
+                    "CHART", "Figure 2", "Brachial plexus branches", "LIMITED");
             UUID unlinked = insertVisual(jdbc, material.activeVersion(), node, 10,
-                    "OTHER", "Must not appear", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             link(jdbc, firstChunk, supported, material.activeVersion(), "NEARBY");
             link(jdbc, secondChunk, supported, material.activeVersion(), "REFERENCES");
             link(jdbc, firstChunk, limited, material.activeVersion(), "CAPTION_FOR");
@@ -72,24 +73,40 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
     }
 
     @Test
-    void excludesUnassessedUnsupportedAndFailedVisuals() {
+    void unassessedRequiresSourceReferenceIntentAndUnsupportedAndFailedAreExcluded() {
         try (ConfigurableApplicationContext context = startApplication()) {
             JdbcClient jdbc = context.getBean(JdbcClient.class);
             UUID user = insertUser(jdbc, "statuses");
             Material material = insertMaterial(jdbc, user, "ACTIVE", 1);
             UUID chunk = insertChunk(jdbc, material.activeVersion(), null, 1, true);
-            for (String status : List.of("UNASSESSED", "UNSUPPORTED", "FAILED")) {
-                UUID visual = insertVisual(jdbc, material.activeVersion(), null, 1, "OTHER", status, null, status);
+            UUID unassessed = insertVisual(jdbc, material.activeVersion(), null, 1, "ANATOMY_DIAGRAM",
+                    "Brachial plexus", null, "UNASSESSED");
+            link(jdbc, chunk, unassessed, material.activeVersion(), "NEARBY");
+            for (String status : List.of("UNSUPPORTED", "FAILED")) {
+                UUID visual = insertVisual(jdbc, material.activeVersion(), null, 1,
+                        "ANATOMY_DIAGRAM", "Brachial plexus", null, status);
                 link(jdbc, chunk, visual, material.activeVersion(), "NEARBY");
             }
+            RetrievalScope scope = scope(user, new RetrievalScopeTarget(material.activeVersion(), Set.of()));
+            List<HybridCandidate> candidates = List.of(candidate(chunk, material, null, 1));
 
-            EvidencePackage evidence = build(context, scope(user,
-                    new RetrievalScopeTarget(material.activeVersion(), Set.of())),
-                    List.of(candidate(chunk, material, null, 1)), 5);
+            EvidencePackage evidence = build(context, scope, candidates, 5);
 
             assertThat(evidence.visuals()).isEmpty();
             assertThat(codes(evidence)).containsExactly(
                     EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS);
+            EvidencePackage references = context.getBean(BuildEvidencePackage.class).execute(
+                    new BuildEvidencePackage.Command(scope, candidates, RetrievalQuality.STRONG,
+                            new EvidencePackageBudget(1, 5),
+                            "Brachial plexus", "Brachial plexus", VisualIntent.SOURCE_REFERENCE_ONLY));
+
+            assertThat(references.visuals()).singleElement().satisfies(visual -> {
+                assertThat(visual.visualId()).isEqualTo(unassessed);
+                assertThat(visual.interpretationStatus()).isEqualTo("UNASSESSED");
+            });
+            assertThat(codes(references)).containsExactly(
+                    EvidenceLimitationCode.VISUAL_EXCLUDED_BY_INTERPRETATION_STATUS,
+                    EvidenceLimitationCode.UNASSESSED_VISUAL_REFERENCE_ONLY);
         }
     }
 
@@ -103,6 +120,7 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             Material deleted = insertMaterial(jdbc, user, "DELETED", 1);
             Material versioned = insertMaterial(jdbc, user, "ACTIVE", 2);
             Material inactive = insertMaterial(jdbc, user, "ACTIVE", 1);
+            UUID currentChunk = insertChunk(jdbc, versioned.activeVersion(), null, 1, true);
             UUID foreignChunk = insertChunk(jdbc, foreign.activeVersion(), null, 1, true);
             UUID deletedChunk = insertChunk(jdbc, deleted.activeVersion(), null, 1, true);
             UUID historicalChunk = insertChunk(jdbc, versioned.historicalVersion(), null, 1, true);
@@ -115,18 +133,25 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
                         "OTHER", "Excluded", null, "SUPPORTED");
                 link(jdbc, source.chunkId(), visual, source.material().activeVersion(), "NEARBY");
             }
+            UUID currentVisual = insertVisual(jdbc, versioned.activeVersion(), null, 1,
+                    "OTHER", "Current source", null, "SUPPORTED");
+            link(jdbc, currentChunk, currentVisual, versioned.activeVersion(), "NEARBY");
             RetrievalScope deliberatelyWide = new RetrievalScope(user, UUID.randomUUID(), GroundingMode.STRICT_SOURCE,
                     List.of(
                             new RetrievalScopeTarget(foreign.activeVersion(), Set.of()),
                             new RetrievalScopeTarget(deleted.activeVersion(), Set.of()),
                             new RetrievalScopeTarget(versioned.historicalVersion(), Set.of()),
+                            new RetrievalScopeTarget(versioned.activeVersion(), Set.of()),
                             new RetrievalScopeTarget(inactive.activeVersion(), Set.of())));
 
             List<EvidenceVisualSource> rows = context.getBean(EvidenceVisualRepository.class)
                     .findLinkedVisuals(deliberatelyWide,
-                            Set.of(foreignChunk, deletedChunk, historicalChunk, inactiveChunk));
+                            Set.of(foreignChunk, deletedChunk, historicalChunk, inactiveChunk, currentChunk));
 
-            assertThat(rows).isEmpty();
+            assertThat(rows).singleElement().satisfies(row -> {
+                assertThat(row.selectedChunkId()).isEqualTo(currentChunk);
+                assertThat(row.visualId()).isEqualTo(currentVisual);
+            });
         }
     }
 
@@ -140,11 +165,11 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             UUID nodeB = insertNode(jdbc, material.activeVersion(), "B");
             UUID chunk = insertChunk(jdbc, material.activeVersion(), nodeA, 1, true);
             UUID sameNode = insertVisual(jdbc, material.activeVersion(), nodeA, 1,
-                    "OTHER", "Same node", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             UUID otherNode = insertVisual(jdbc, material.activeVersion(), nodeB, 2,
-                    "OTHER", "Other node", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             UUID nullNode = insertVisual(jdbc, material.activeVersion(), null, 3,
-                    "OTHER", "Null node", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             link(jdbc, chunk, sameNode, material.activeVersion(), "NEARBY");
             link(jdbc, chunk, otherNode, material.activeVersion(), "NEARBY");
             link(jdbc, chunk, nullNode, material.activeVersion(), "NEARBY");
@@ -171,11 +196,11 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             UUID wholeChunk = insertChunk(jdbc, whole.activeVersion(), wholeChunkNode, 1, true);
             UUID narrowedChunk = insertChunk(jdbc, narrowed.activeVersion(), allowedNode, 1, true);
             UUID broadVisual = insertVisual(jdbc, whole.activeVersion(), wholeVisualNode, 2,
-                    "OTHER", "Broad", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             UUID narrowVisual = insertVisual(jdbc, narrowed.activeVersion(), allowedNode, 3,
-                    "OTHER", "Narrow", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             UUID blockedVisual = insertVisual(jdbc, narrowed.activeVersion(), blockedNode, 4,
-                    "OTHER", "Blocked", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             link(jdbc, wholeChunk, broadVisual, whole.activeVersion(), "NEARBY");
             link(jdbc, narrowedChunk, narrowVisual, narrowed.activeVersion(), "NEARBY");
             link(jdbc, narrowedChunk, blockedVisual, narrowed.activeVersion(), "NEARBY");
@@ -202,12 +227,12 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             UUID secondChunk = insertChunk(jdbc, material.activeVersion(), null, 2, true);
             UUID firstById = new UUID(0, 100);
             UUID secondById = new UUID(0, 200);
-            insertVisual(jdbc, material.activeVersion(), null, 5, "OTHER", "ID first", null,
+            insertVisual(jdbc, material.activeVersion(), null, 5, "OTHER", "Brachial plexus", null,
                     "SUPPORTED", firstById);
-            insertVisual(jdbc, material.activeVersion(), null, 5, "OTHER", "ID second", null,
+            insertVisual(jdbc, material.activeVersion(), null, 5, "OTHER", "Brachial plexus", null,
                     "SUPPORTED", secondById);
             UUID earlierPageLaterRank = insertVisual(jdbc, material.activeVersion(), null, 1,
-                    "OTHER", "Later rank", null, "SUPPORTED");
+                    "OTHER", "Brachial plexus", null, "SUPPORTED");
             link(jdbc, firstChunk, secondById, material.activeVersion(), "NEARBY");
             link(jdbc, firstChunk, firstById, material.activeVersion(), "NEARBY");
             link(jdbc, secondChunk, earlierPageLaterRank, material.activeVersion(), "NEARBY");
@@ -232,7 +257,8 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
             ConfigurableApplicationContext context, RetrievalScope scope,
             List<HybridCandidate> candidates, int maxVisuals) {
         return context.getBean(BuildEvidencePackage.class).execute(new BuildEvidencePackage.Command(
-                scope, candidates, RetrievalQuality.STRONG, new EvidencePackageBudget(candidates.size(), maxVisuals)));
+                scope, candidates, RetrievalQuality.STRONG, new EvidencePackageBudget(candidates.size(), maxVisuals),
+                "Brachial plexus", "Brachial plexus", VisualIntent.INTERPRETATION_REQUIRED));
     }
 
     private static RetrievalScope scope(UUID user, RetrievalScopeTarget... targets) {
