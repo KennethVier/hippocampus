@@ -2127,6 +2127,10 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 **Milestone:** M4 — Adaptive Hippocampus
 
+**Phase Gate State:** PASS
+
+**Phase Gate Evidence:** M4 — Adaptive Hippocampus was achieved within the approved deterministic MCQ-only private MVP scope. The integrated PostgreSQL and Chromium scenarios demonstrated corrective review, account isolation, persisted learning evidence, and changes to future Learning Engine decisions. The merged implementation, passing CI runs, and independent reviews are recorded in [P8-12](#p8-12--phase-8-adaptive-hippocampus-gate).
+
 **Implementation items:** 12
 
 
@@ -2261,13 +2265,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 06,11,18,19; accepted [ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md) (linked review mission stop lifecycle).
 - **Evidence / link:** Implemented the owner-scoped review queue and refresh API, V28 evidence provenance, and idempotent start and recovery of linked Study Missions using existing source grounding. The Learning Engine starts with retrieval and continues toward the review's evidence dimension. Timeout pause and resume preserve mission identity and evidence. Explicit stop cancels the linked review under ADR-0017. Final focused PostgreSQL validation passed (8 tests in `ReviewQueuePostgresIntegrationTests`, 0 failures, 0 errors, 0 skipped). The correction-focused unit run passed 5 tests across `ChangeStudyMissionStatusUseCaseTests`, `StartReviewUseCaseTests`, and `LearningEngineTests`. External implementation review APPROVED and independent scoped security review PASS, with no unresolved blocking findings. Implementation PR [#240](https://github.com/KennethVier/hippocampus/pull/240), reviewed head `1c52b0d4531eefd44f931181d1def3cc547eaa8c`, merged into `main` at `292e7d1e70187be13cfce6935947432d1db82954`. Exact-head PR quality run [#688](https://github.com/KennethVier/hippocampus/actions/runs/46692857850) passed all ten jobs, including full backend verification, frontend quality, authentication E2E, security, and phase gates 1–6. The expected result and Definition of Done are satisfied.
-- **Notes / blockers:** Private MVP assessment uses deterministic MCQ grading. Automated free-text grading remains deferred. Visual identification reviews expose an explicit unsupported state and cannot be completed by text retrieval. Review missions use a 30-minute study window, renewed on resume. Post-merge quality run [#689](https://github.com/KennethVier/hippocampus/actions/runs/46696902581) was still in progress when completion evidence was prepared; its result is not counted as a pass. Exact-head PR CI validated the complete merge candidate; no integrated-main-specific gate is required for P8-08.
+- **Notes / blockers:** Private MVP assessment uses deterministic MCQ grading. Automated free-text grading remains deferred. Visual identification reviews expose an explicit unsupported state and cannot be completed by text retrieval. Review missions use a 30-minute study window, renewed on resume. Post-merge quality run [#689](https://github.com/KennethVier/hippocampus/actions/runs/46696902581) concluded with failures in phase gates 3–6. Exact-head PR CI validated the complete merge candidate. P8-08 has no integrated-main-specific gate.
 
 ## P8-09 — Build Review route
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Show what to revisit and why.
 - **Build:** Display topic/concept, reason, priority/availability and CTA to start review mission.
 - **How it works:** Frontend never calculates schedule.
@@ -2277,13 +2281,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 20
 - **Evidence / link:** The authenticated Review route reconciles on entry and after returning from a Study Mission through the existing CSRF-protected refresh endpoint. Six focused Review RTL tests and three Chromium Playwright tests passed after the entry-reconciliation correction. Coverage includes queue ordering, a confirmed empty queue, retry after a failed check, signed-out access, preparation recovery, and blocked visual assessment starts. Frontend lint and typecheck passed.
-- **Notes / blockers:** The combined implementation received external implementation review APPROVED and independent scoped security review SECURITY PASS. Final combined validation is pending GitHub CI.
+- **Completion:** The integrated Chromium journey exercised the Review route through corrective review in passing pre-merge and post-merge CI. See [P8-12](#p8-12--phase-8-adaptive-hippocampus-gate) for the merged PR, CI, and review evidence.
 
 ## P8-10 — Build Progress evidence UI
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Show multidimensional evidence without fake percentages.
 - **Build:** Render Retrieval/Understanding/Connection/Application/Review Retention as broad states with recent context.
 - **How it works:** No mastery percentage unless future evidence supports it.
@@ -2293,13 +2297,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 20
 - **Evidence / link:** `GET /api/progress` serves owner-scoped PostgreSQL projections with exact topic, nullable subtopic, and concept identity. Two focused Progress component tests passed, including accessible evidence labels and explicit missing evidence. `ReviewQueuePostgresIntegrationTests` passed all nine tests, including `progressReadsOnlyOwnedProjectionsWithExactNullableTargetIdentity`. Review Retention displays Insufficient Evidence when a retention projection is absent, including after a completed review.
-- **Notes / blockers:** The combined implementation received external implementation review APPROVED and independent scoped security review SECURITY PASS. Final combined validation is pending GitHub CI.
+- **Completion:** The integrated Chromium journey verified updated application evidence on the Progress route and account isolation in passing pre-merge and post-merge CI. See [P8-12](#p8-12--phase-8-adaptive-hippocampus-gate) for the merged PR, CI, and review evidence.
 
 ## P8-11 — Create longitudinal learning regression scenarios
 
 - **Workstream:** Testing
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Prove previous evidence affects future missions.
 - **Build:** Simulate mission attempts → evidence → review → later mission and assert engine action changes.
 - **How it works:** Use fixed clock and fake AI.
@@ -2309,13 +2313,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Suite green.
 - **Authority:** Documents 25
 - **Evidence / link:** The focused `StartStudyMissionUseCaseTests#establishedFoundationsAndWeakApplicationStartApplicationPractice` test and both `Phase8AdaptiveMvpPostgresIntegrationTests` scenarios passed. The fixed-clock, deterministic journey persisted an incorrect application attempt, traced it to an eligible review, and recorded actual corrective retrieval and application attempts. Before correction, a later mission selected retrieval. After correction, a later mission selected application practice and still required a fresh assessment. The scenarios also checked exact evidence scope and rejected submissions.
-- **Notes / blockers:** The combined implementation received external implementation review APPROVED and independent scoped security review SECURITY PASS. Full backend verification and final combined validation are pending GitHub CI.
+- **Completion:** Full backend verification and the required PostgreSQL longitudinal scenarios passed in pre-merge and post-merge CI. See [P8-12](#p8-12--phase-8-adaptive-hippocampus-gate) for the merged PR, CI, and review evidence.
 
 ## P8-12 — Phase 8 Adaptive Hippocampus gate
 
 - **Workstream:** Gate
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Prove longitudinal loop.
 - **Build:** Complete weak application attempt, observe evidence/review, run corrective review, verify later LearningEngine context/action changes.
 - **How it works:** All evidence traceable.
@@ -2325,7 +2329,9 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Milestone evidence recorded.
 - **Authority:** Documents 26
 - **Evidence / link:** Local focused validation passed both PostgreSQL scenarios and the PostgreSQL-backed `Phase8AdaptiveMvpBrowserGate` with one Chromium journey. The journey used the Review and Progress pages to complete a corrective review and verify updated application evidence and account isolation. The new `phase8-gate` job requires successful quality inputs and fails if any required PostgreSQL or browser test is missing, skipped, or failed. [Quality workflow](../.github/workflows/quality.yml)
-- **Notes / blockers:** External implementation review APPROVED and independent scoped security review SECURITY PASS for the combined implementation. Full backend verification and final combined validation are pending GitHub CI. This gate covers the deterministic MCQ-only private MVP under ADR-0012. P7-09 remains deferred, production RESPONSE_EVALUATION_V9 stays disabled, and the original Phase 7 gate remains pending.
+- **Completion evidence:** Implementation PR [#242](https://github.com/KennethVier/hippocampus/pull/242) was reviewed at `4419b0c68973a9fe3b5ad608ff84811e6e391245` and merged into `main` at `73b30b73ea2e8d40aee28e7aa8d16ac53da63191`. External implementation review returned **APPROVED** and independent scoped security review returned **SECURITY PASS**. The CSRF concurrency correction passed 14 focused integration tests.
+- **CI evidence:** All 11 checks passed in pre-merge run [#694](https://github.com/KennethVier/hippocampus/actions/runs/46848578007) on the reviewed head and in post-merge run [#695, attempt 3](https://github.com/KennethVier/hippocampus/actions/runs/46897303822/attempts/3) on the merge commit, including full backend verification and `phase8-gate`. Earlier attempts of run #695 encountered Maven HTTP 429 and Java download HTTP 403 infrastructure failures. Attempt 3 completed successfully.
+- **Scope:** This gate covers the deterministic MCQ-only private MVP under [ADR-0012](adr/ADR-0012-binary-student-answer-evaluation.md#accepted-amendment--2026-11-30--deterministic-private-mvp-path). P7-09 remains deferred, production `RESPONSE_EVALUATION_V9` stays disabled, and the original Phase 7 gate remains pending.
 
 # Phase 9 — Visual & Multimodal Learning
 
