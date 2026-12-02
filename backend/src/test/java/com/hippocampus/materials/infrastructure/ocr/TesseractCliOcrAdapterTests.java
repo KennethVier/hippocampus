@@ -72,6 +72,7 @@ class TesseractCliOcrAdapterTests {
     @Test
     void drainsBothPipesAndForciblyTerminatesTimeoutBeforeReturning() throws Exception {
         Path pressure = executable("""
+                cat >/dev/null
                 yes e | head -c 3000 >&2
                 printf '%%s\\n' '%s'
                 printf '%%s\\n' '5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t50\tECG'
