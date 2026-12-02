@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +37,7 @@ import com.hippocampus.testing.PostgresIntegrationTestSupport;
 class SpringSessionJdbcIntegrationTests extends PostgresIntegrationTestSupport {
 
     private static final String PASSWORD = "correct horse battery staple";
+    private static final String CSRF_SESSION_ATTRIBUTE = HttpSessionCsrfTokenRepository.class.getName() + ".CSRF_TOKEN";
 
     @BeforeEach
     void resetDatabase() throws SQLException {
@@ -63,7 +66,52 @@ class SpringSessionJdbcIntegrationTests extends PostgresIntegrationTestSupport {
             var row = sessionRow(userId);
             assertThat(row.principalName()).isEqualTo(userId.toString());
             assertThat(row.maxInactiveInterval()).isEqualTo(1_800);
-            assertThat(securityContextAttributeCount(userId)).isEqualTo(1);
+            assertThat(sessionAttributeCount(userId, "SPRING_SECURITY_CONTEXT")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void loginPersistsFreshCsrfTokenForConcurrentAuthenticatedAcquisitions() throws Exception {
+        try (var context = startApplication()) {
+            String email = "concurrent-csrf@example.test";
+            var userId = createUser(context, email);
+            var client = httpClient(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+            var csrfEndpoint = endpoint(context, "/api/auth/csrf");
+            var preLogin = get(client, csrfEndpoint);
+            assertThat(preLogin.statusCode()).isEqualTo(200);
+            var preLoginToken = csrfToken(preLogin);
+            assertThat(login(client, context, email, preLoginToken).statusCode()).isEqualTo(204);
+
+            assertThat(sessionAttributeCount(userId, CSRF_SESSION_ATTRIBUTE)).isEqualTo(1);
+
+            var acquire = HttpRequest.newBuilder(csrfEndpoint).GET().build();
+            var firstAcquisition = client.sendAsync(acquire, HttpResponse.BodyHandlers.ofString());
+            var secondAcquisition = client.sendAsync(acquire, HttpResponse.BodyHandlers.ofString());
+            var first = firstAcquisition.get(10, TimeUnit.SECONDS);
+            var second = secondAcquisition.get(10, TimeUnit.SECONDS);
+            assertThat(first.statusCode()).isEqualTo(200);
+            assertThat(second.statusCode()).isEqualTo(200);
+            var firstToken = csrfToken(first);
+            var secondToken = csrfToken(second);
+            assertThat(firstToken).isNotBlank();
+            assertThat(secondToken).isNotBlank().isNotEqualTo(firstToken);
+            assertThat(createSubject(client, context, firstToken, "First subject").statusCode()).isEqualTo(201);
+            assertThat(createSubject(client, context, secondToken, "Second subject").statusCode()).isEqualTo(201);
+            assertCsrfFailure(createSubject(client, context, preLoginToken, "Stale token subject"));
+
+            String otherEmail = "other-csrf@example.test";
+            createUser(context, otherEmail);
+            var otherClient = httpClient(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+            var otherPreLogin = get(otherClient, csrfEndpoint);
+            assertThat(otherPreLogin.statusCode()).isEqualTo(200);
+            assertThat(login(otherClient, context, otherEmail, csrfToken(otherPreLogin)).statusCode()).isEqualTo(204);
+            var otherAcquisition = get(otherClient, csrfEndpoint);
+            assertThat(otherAcquisition.statusCode()).isEqualTo(200);
+            var otherToken = csrfToken(otherAcquisition);
+            assertCsrfFailure(createSubject(otherClient, context, firstToken, "Foreign token subject"));
+            assertCsrfFailure(createSubject(client, context, otherToken, "Other session subject"));
+            assertThat(createSubject(otherClient, context, otherToken, "Other student subject").statusCode())
+                    .isEqualTo(201);
         }
     }
 
@@ -151,6 +199,21 @@ class SpringSessionJdbcIntegrationTests extends PostgresIntegrationTestSupport {
         return client.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private static HttpResponse<String> createSubject(HttpClient client, ConfigurableApplicationContext context,
+            String csrfToken, String name) throws Exception {
+        var request = HttpRequest.newBuilder(endpoint(context, "/api/subjects"))
+                .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                .header("X-CSRF-TOKEN", csrfToken)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"" + name + "\"}"))
+                .build();
+        return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void assertCsrfFailure(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(JsonPath.<String>read(response.body(), "$.code")).isEqualTo("CSRF_VALIDATION_FAILED");
+    }
+
     private static void assertAuthenticated(HttpClient client, ConfigurableApplicationContext context,
             UUID expectedUserId) throws Exception {
         var response = get(client, endpoint(context, "/api/test/authenticated"));
@@ -210,7 +273,7 @@ class SpringSessionJdbcIntegrationTests extends PostgresIntegrationTestSupport {
         }
     }
 
-    private static int securityContextAttributeCount(UUID userId) throws SQLException {
+    private static int sessionAttributeCount(UUID userId, String attributeName) throws SQLException {
         try (var connection = openPostgresConnection();
                 var statement = connection.prepareStatement("""
                     SELECT COUNT(*)
@@ -218,9 +281,10 @@ class SpringSessionJdbcIntegrationTests extends PostgresIntegrationTestSupport {
                     JOIN SPRING_SESSION sessions
                       ON sessions.PRIMARY_ID = attributes.SESSION_PRIMARY_ID
                     WHERE sessions.PRINCIPAL_NAME = ?
-                      AND attributes.ATTRIBUTE_NAME = 'SPRING_SECURITY_CONTEXT'
+                      AND attributes.ATTRIBUTE_NAME = ?
                     """)) {
             statement.setString(1, userId.toString());
+            statement.setString(2, attributeName);
             try (var result = statement.executeQuery()) {
                 assertThat(result.next()).isTrue();
                 return result.getInt(1);

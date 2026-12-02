@@ -165,8 +165,11 @@ public class SecurityConfiguration {
                 problems);
         loginFilter.setSecurityContextRepository(contextRepository);
         loginFilter.setSessionAuthenticationStrategy(loginSessionStrategy);
-        loginFilter.setAuthenticationSuccessHandler(
-                (request, response, authentication) -> response.setStatus(HttpStatus.NO_CONTENT.value()));
+        loginFilter.setAuthenticationSuccessHandler((request, response, authentication) -> {
+            // The login strategy has already rotated the session and cleared the pre-login token.
+            csrfTokenRepository.loadDeferredToken(request, response).get();
+            response.setStatus(HttpStatus.NO_CONTENT.value());
+        });
         loginFilter.setAuthenticationFailureHandler(
                 (request, response, exception) -> problems.write(
                         request,
