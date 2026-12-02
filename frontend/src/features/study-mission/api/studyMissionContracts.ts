@@ -101,6 +101,7 @@ export const studyMissionSchema = z.strictObject({
   completedAt: instant.nullable(),
   stoppedAt: instant.nullable(),
   updatedAt: instant,
+  reviewMission: z.boolean().optional(),
 })
 
 export const activitySubmissionSchema = z.strictObject({

@@ -7,6 +7,7 @@ import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -204,6 +205,25 @@ class LearningStateTests {
                         null, false, false, null, null, LearningActivityIntent.STANDARD))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("sourceRequirement");
+    }
+
+    @Test
+    void rejectsNullHistoricalEvidenceMapAndMembersWithDescriptiveMessages() {
+        assertThatThrownBy(() -> new LearningEvidenceSnapshot(Map.of(), null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("historicalDimensions must not be null");
+
+        var missingDimension = new HashMap<EvidenceDimension, EvidenceStrength>();
+        missingDimension.put(null, EvidenceStrength.DEVELOPING);
+        assertThatThrownBy(() -> new LearningEvidenceSnapshot(Map.of(), missingDimension))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("evidence dimension must not be null");
+
+        var missingStrength = new EnumMap<EvidenceDimension, EvidenceStrength>(EvidenceDimension.class);
+        missingStrength.put(EvidenceDimension.RECALL, null);
+        assertThatThrownBy(() -> new LearningEvidenceSnapshot(Map.of(), missingStrength))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("evidence strength must not be null");
     }
 
     @Test

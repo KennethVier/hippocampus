@@ -56,6 +56,7 @@ public class StartStudyMissionUseCase {
     private final StudyMissionRepository missions;
     private final LearningEngine learningEngine;
     private final Clock clock;
+    private final StudyMissionLearningStateAssembler learningState;
 
     public StartStudyMissionUseCase(
             CurrentUser currentUser,
@@ -65,6 +66,19 @@ public class StartStudyMissionUseCase {
             StudyMissionRepository missions,
             LearningEngine learningEngine,
             Clock clock) {
+        this(currentUser, topics, subtopics, sourceCatalog, missions, learningEngine, clock,
+                new StudyMissionLearningStateAssembler());
+    }
+
+    public StartStudyMissionUseCase(
+            CurrentUser currentUser,
+            TopicRepository topics,
+            SubtopicRepository subtopics,
+            StudyMissionSourceCatalog sourceCatalog,
+            StudyMissionRepository missions,
+            LearningEngine learningEngine,
+            Clock clock,
+            StudyMissionLearningStateAssembler learningState) {
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.topics = Objects.requireNonNull(topics, "topics must not be null");
         this.subtopics = Objects.requireNonNull(subtopics, "subtopics must not be null");
@@ -72,6 +86,7 @@ public class StartStudyMissionUseCase {
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
         this.learningEngine = Objects.requireNonNull(learningEngine, "learningEngine must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.learningState = Objects.requireNonNull(learningState, "learningState must not be null");
     }
 
     @Transactional
@@ -185,9 +200,10 @@ public class StartStudyMissionUseCase {
         }
         String conceptKey = objective.conceptKey() == null ? objective.objectiveText() : objective.conceptKey();
         return learningEngine.decide(new LearningState(mission.id(), objective.id(), conceptKey,
-                MissionLifecycleState.ACTIVE, mission.learningState(), new LearningEvidenceSnapshot(Map.of()),
+                MissionLifecycleState.ACTIVE, mission.learningState(),
+                new LearningEvidenceSnapshot(Map.of(), learningState.historicalFor(mission, objective)),
                 sourceCapability, new LearningTimeContext(mission.availableTimeMinutes(), mission.availableTimeMinutes(), 0),
-                List.of(), false, constraints));
+                List.of(), mission.reviewRecordId() == null && learningState.connectionRelevantAtStart(), constraints));
     }
 
     private Subtopic resolveSubtopic(UUID subtopicId, UUID topicId, UUID ownerId) {

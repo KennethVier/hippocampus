@@ -6,6 +6,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -18,11 +19,33 @@ import com.hippocampus.progress.domain.EvidenceDimension;
 import com.hippocampus.progress.domain.EvidenceProjectionKey;
 import com.hippocampus.progress.domain.EvidenceState;
 import com.hippocampus.progress.domain.LearningEvidence;
+import com.hippocampus.progress.port.LearningEvidenceReader;
 import com.hippocampus.progress.port.LearningEvidenceRepository;
 
 @Repository
 @Lazy
-public class JdbcLearningEvidenceRepository implements LearningEvidenceRepository {
+public class JdbcLearningEvidenceRepository implements LearningEvidenceRepository, LearningEvidenceReader {
+    private static final String OWNED_EVIDENCE = """
+            FROM learning_evidence e
+            JOIN topics t ON t.id = e.topic_id
+            JOIN subjects s ON s.id = t.subject_id AND s.user_id = e.user_id
+            LEFT JOIN subtopics st ON st.id = e.subtopic_id AND st.topic_id = e.topic_id
+            WHERE e.user_id = :userId AND (e.subtopic_id IS NULL OR st.id IS NOT NULL)
+            """;
+
+    private static final String PROGRESS = """
+            SELECT e.*, t.name AS topic_name, st.name AS subtopic_name
+            """ + OWNED_EVIDENCE + """
+            AND e.evidence_dimension IN ('RETRIEVAL', 'UNDERSTANDING', 'CONNECTION', 'APPLICATION', 'REVIEW_RETENTION')
+            ORDER BY t.name, e.topic_id, st.name NULLS FIRST, e.subtopic_id NULLS FIRST,
+                     e.concept_key NULLS FIRST, e.evidence_dimension
+            """;
+
+    private static final String TARGET = "SELECT e.*\n" + OWNED_EVIDENCE + """
+            AND e.topic_id = :topicId
+            AND e.subtopic_id IS NOT DISTINCT FROM :subtopicId
+            AND e.concept_key IS NOT DISTINCT FROM :conceptKey
+            """;
     private static final String INSERT_INITIAL = """
             INSERT INTO learning_evidence (
                 id, user_id, topic_id, subtopic_id, concept_key, evidence_dimension,
@@ -77,6 +100,25 @@ public class JdbcLearningEvidenceRepository implements LearningEvidenceRepositor
 
     public JdbcLearningEvidenceRepository(JdbcClient jdbc) {
         this.jdbc = Objects.requireNonNull(jdbc, "jdbc must not be null");
+    }
+
+    @Override
+    public List<NamedEvidence> findOwnedProgress(UUID ownerId) {
+        return jdbc.sql(PROGRESS).param("userId", Objects.requireNonNull(ownerId))
+                .query((row, index) -> new NamedEvidence(
+                        mapEvidence(row, index), row.getString("topic_name"), row.getString("subtopic_name")))
+                .list();
+    }
+
+    @Override
+    public List<LearningEvidence> findOwnedTarget(UUID ownerId, UUID topicId, UUID subtopicId, String conceptKey) {
+        return jdbc.sql(TARGET)
+                .param("userId", Objects.requireNonNull(ownerId))
+                .param("topicId", Objects.requireNonNull(topicId))
+                .param("subtopicId", subtopicId, Types.OTHER)
+                .param("conceptKey", conceptKey, Types.VARCHAR)
+                .query(JdbcLearningEvidenceRepository::mapEvidence)
+                .list();
     }
 
     @Override

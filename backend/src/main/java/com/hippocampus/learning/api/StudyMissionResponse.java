@@ -15,14 +15,15 @@ public record StudyMissionResponse(
         Instant startedAt,
         Instant completedAt,
         Instant stoppedAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        boolean reviewMission) {
 
     static StudyMissionResponse from(GetStudyMissionUseCase.Result result) {
         return new StudyMissionResponse(
                 result.id(), result.status(), result.stage(),
                 result.currentActivity() == null ? null : CurrentActivityResponse.from(result.currentActivity()),
                 result.availableTimeMinutes(), result.startedAt(), result.completedAt(),
-                result.stoppedAt(), result.updatedAt());
+                result.stoppedAt(), result.updatedAt(), result.reviewMission());
     }
 
     public record CurrentActivityResponse(

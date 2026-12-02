@@ -1,4 +1,4 @@
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { z } from 'zod'
 import { ApiError } from '../../../api/apiClient'
 import { Button, ErrorState, Skeleton } from '../../../components/ui'
@@ -45,7 +45,13 @@ export function StudyMissionPage() {
       {studyMission.conflictReloadFailed ? <div className="mission-refetch-error" role="alert"><span>{studyMission.conflictReloadMessage}</span><Button disabled={studyMission.isReloadingConflict} onClick={() => void studyMission.reloadMissionState()} variant="secondary">{studyMission.isReloadingConflict ? 'Reloading…' : 'Reload mission state'}</Button></div> : null}
       {mission.isError && mission.data !== undefined && !studyMission.conflictStale ? <div className="mission-refetch-error" role="alert"><span>The latest mission state could not be loaded.</span><Button onClick={() => void mission.refetch()} variant="secondary">Try again</Button></div> : null}
 
-      {current.currentActivity === null ? (
+      {current.reviewMission && current.status === 'COMPLETED' ? (
+        <section className="mission-empty" aria-labelledby="review-complete-heading">
+          <h2 id="review-complete-heading">Review complete</h2>
+          <p>Your review activity has been recorded.</p>
+          <Link to="/review">Back to Review</Link>
+        </section>
+      ) : current.currentActivity === null ? (
         <section className="mission-empty" aria-labelledby="mission-empty-heading">
           <p className="mission-eyebrow">Current learning activity</p>
           <h2 id="mission-empty-heading">No activity is available right now</h2>

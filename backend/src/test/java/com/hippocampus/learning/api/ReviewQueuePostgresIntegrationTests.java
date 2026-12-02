@@ -52,6 +52,7 @@ import com.hippocampus.learning.port.ActivityAiTaskPort;
 import com.hippocampus.learning.port.ActivityEvidencePort;
 import com.hippocampus.learning.port.StudyMissionRepository;
 import com.hippocampus.progress.domain.StudentAttempt;
+import com.hippocampus.progress.port.LearningEvidenceReader;
 import com.hippocampus.review.domain.ReviewRecord;
 import com.hippocampus.review.port.ReviewRepository;
 import com.hippocampus.testing.PostgresIntegrationTestSupport;
@@ -67,6 +68,50 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
     @BeforeEach
     void resetDatabase() throws SQLException {
         resetPostgresSchema();
+    }
+
+    @Test
+    void progressReadsOnlyOwnedProjectionsWithExactNullableTargetIdentity() throws Exception {
+        try (var context = startApplication()) {
+            var jdbc = context.getBean(JdbcClient.class);
+            var users = users(context, "progress-evidence");
+            var owned = topic(jdbc, users.userA(), "Owned topic");
+            var sub = subtopic(jdbc, owned, "Owned subtopic", "same concept");
+            var topicConcept = new Scope(owned.user(), owned.topicId(), null, sub.concept());
+            var other = topic(jdbc, users.userB(), "Foreign topic");
+            observe(context, topicConcept, NOW.minusSeconds(10), "CORRECT",
+                    LearningActivityType.APPLY, LearningActionType.APPLY);
+            observe(context, sub, NOW.minusSeconds(5), "CORRECT");
+            observe(context, other, NOW.minusSeconds(2), "INCORRECT");
+
+            var reads = context.getBean(LearningEvidenceReader.class);
+            assertThat(reads.findOwnedTarget(users.userA().userId(), owned.topicId(), null, sub.concept()))
+                    .singleElement().satisfies(row -> assertThat(row.projectionKey().subtopicId()).isNull());
+            assertThat(reads.findOwnedTarget(users.userA().userId(), owned.topicId(), sub.subtopicId(), sub.concept()))
+                    .singleElement().satisfies(row -> assertThat(row.projectionKey().subtopicId()).isEqualTo(sub.subtopicId()));
+            assertThat(reads.findOwnedTarget(users.userA().userId(), other.topicId(), null, other.concept())).isEmpty();
+            assertThat(reads.findOwnedTarget(users.userA().userId(), owned.topicId(), null, "another concept")).isEmpty();
+            assertThat(reads.findOwnedTarget(users.userB().userId(), owned.topicId(), null, sub.concept())).isEmpty();
+
+            var mvc = mvc(context);
+            mvc.perform(get("/api/progress")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/progress").with(authenticatedAs(users.userA()))
+                            .param("userId", users.userB().userId().toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].topicName").value("Owned topic"))
+                    .andExpect(jsonPath("$[0].conceptKey").value("same concept"))
+                    .andExpect(jsonPath("$[0].subtopicId").doesNotExist())
+                    .andExpect(jsonPath("$[0].dimension").value("APPLICATION"))
+                    .andExpect(jsonPath("$[0].lastObservedAt").value(NOW.minusSeconds(10).toString()))
+                    .andExpect(jsonPath("$[0].supportingEventCount").value(1))
+                    .andExpect(jsonPath("$[1].subtopicId").value(sub.subtopicId().toString()))
+                    .andExpect(jsonPath("$[1].dimension").value("RETRIEVAL"))
+                    .andExpect(jsonPath("$[0].userId").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$[0].responseText").doesNotHaveJsonPath());
+            mvc.perform(get("/api/progress").with(authenticatedAs(users.userB())))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].topicName").value("Foreign topic"));
+        }
     }
 
     @Test
@@ -301,27 +346,27 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
                 "--hippocampus.learning.deterministic-pilot=true");
     }
 
-    private static OwnershipTestUsers users(ApplicationContext context, String scenario) {
+    static OwnershipTestUsers users(ApplicationContext context, String scenario) {
         return OwnershipTestUsers.persistWith(context.getBean(UserRepository.class), scenario);
     }
 
-    private static MockMvc mvc(ApplicationContext context) {
+    static MockMvc mvc(ApplicationContext context) {
         return MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).apply(springSecurity()).build();
     }
 
-    private static String refresh(MockMvc mvc, OwnershipTestUser user) throws Exception {
+    static String refresh(MockMvc mvc, OwnershipTestUser user) throws Exception {
         return mvc.perform(post("/api/reviews/refresh").with(authenticatedAs(user)).with(csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
-    private static UUID start(MockMvc mvc, ApplicationContext context, OwnershipTestUser user, UUID reviewId)
+    static UUID start(MockMvc mvc, ApplicationContext context, OwnershipTestUser user, UUID reviewId)
             throws Exception {
         var response = mvc.perform(post("/api/reviews/{id}/start", reviewId).with(authenticatedAs(user)).with(csrf()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return UUID.fromString(context.getBean(ObjectMapper.class).readTree(response).path("missionId").stringValue());
     }
 
-    private static void lifecycle(MockMvc mvc, Scope scope, UUID missionId, String operation) throws Exception {
+    static void lifecycle(MockMvc mvc, Scope scope, UUID missionId, String operation) throws Exception {
         mvc.perform(post("/api/study-missions/{id}/" + operation, missionId)
                 .with(authenticatedAs(scope.user())).with(csrf())).andExpect(status().isOk());
     }
@@ -332,20 +377,20 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
                 .with(authenticatedAs(scope.user())).with(csrf());
     }
 
-    private static void continueMission(MockMvc mvc, Scope scope, UUID missionId, UUID activityId) throws Exception {
+    static void continueMission(MockMvc mvc, Scope scope, UUID missionId, UUID activityId) throws Exception {
         mvc.perform(continuation(scope, missionId, activityId)).andExpect(status().isNoContent());
     }
 
-    private static StudyMission mission(ApplicationContext context, Scope scope, UUID id) {
+    static StudyMission mission(ApplicationContext context, Scope scope, UUID id) {
         return context.getBean(StudyMissionRepository.class).findOwnedById(id, scope.user().userId()).orElseThrow();
     }
 
-    private static UUID reviewId(JdbcClient jdbc, Scope scope) {
+    static UUID reviewId(JdbcClient jdbc, Scope scope) {
         return jdbc.sql("SELECT id FROM review_records WHERE user_id = ? AND topic_id = ? AND concept_key = ?")
                 .params(scope.user().userId(), scope.topicId(), scope.concept()).query(UUID.class).single();
     }
 
-    private static String reviewStatus(JdbcClient jdbc, UUID id) {
+    static String reviewStatus(JdbcClient jdbc, UUID id) {
         return jdbc.sql("SELECT status FROM review_records WHERE id = ?").param(id).query(String.class).single();
     }
 
@@ -511,7 +556,7 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
                 .andExpect(status().isOk());
     }
 
-    private static Scope topic(JdbcClient jdbc, OwnershipTestUser user, String name) {
+    static Scope topic(JdbcClient jdbc, OwnershipTestUser user, String name) {
         UUID subject = UUID.randomUUID();
         UUID topic = UUID.randomUUID();
         jdbc.sql("""
@@ -525,7 +570,7 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
         return new Scope(user, topic, null, "topic:" + topic);
     }
 
-    private static Scope subtopic(JdbcClient jdbc, Scope topic, String name, String concept) {
+    static Scope subtopic(JdbcClient jdbc, Scope topic, String name, String concept) {
         UUID subtopic = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO subtopics (id, topic_id, name, status, created_at, updated_at)
@@ -538,7 +583,7 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
         return observe(context, scope, at, outcome, LearningActivityType.RETRIEVE, LearningActionType.RETRIEVE);
     }
 
-    private static UUID observe(ApplicationContext context, Scope scope, Instant at, String outcome,
+    static UUID observe(ApplicationContext context, Scope scope, Instant at, String outcome,
             LearningActivityType activityType, LearningActionType action) {
         UUID owner = scope.user().userId();
         UUID missionId = UUID.randomUUID();
@@ -578,7 +623,7 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
         return id;
     }
 
-    private static UUID source(JdbcClient jdbc, OwnershipTestUser owner, UUID topic) {
+    static UUID source(JdbcClient jdbc, OwnershipTestUser owner, UUID topic) {
         UUID material = UUID.randomUUID();
         UUID version = UUID.randomUUID();
         UUID source = UUID.randomUUID();
@@ -623,7 +668,7 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
         }
     }
 
-    private record Scope(OwnershipTestUser user, UUID topicId, UUID subtopicId, String concept) {}
+    record Scope(OwnershipTestUser user, UUID topicId, UUID subtopicId, String concept) {}
 
     @TestConfiguration(proxyBeanMethods = false)
     static class ReviewTestConfiguration {
@@ -649,6 +694,10 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
     static final class ReviewTestGeneration implements ActivityAiTaskPort {
         private final java.util.concurrent.atomic.AtomicBoolean failNext = new java.util.concurrent.atomic.AtomicBoolean();
 
+        void failNextPreparation() {
+            failNext.set(true);
+        }
+
         @Override
         public ValidatedContent execute(Request request) {
             assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
@@ -657,14 +706,20 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
                 throw new IllegalStateException("Initial generation failed in the test fixture.");
             }
             if (request.actionType() == LearningActionType.UNDERSTAND) {
-                return new ValidatedContent("EXPLANATION", "EXPLANATION", "Source explanation", null,
+                return new ValidatedContent("EXPLANATION", "EXPLANATION", "Source explanation", """
+                        {"concept":"Review concept","explanation":"Source explanation",
+                         "keyPoints":["Use the source to support a decision."],"prerequisitesUsed":[],
+                         "sourceReferences":[],"supplementalKnowledgeUsed":false,"limitations":[]}
+                        """,
                         request.groundingMode().name(), "SOURCE_GROUNDED_GENERATED", "EXPLANATION_V1",
                         "1", "GEMINI", "fixture", null, ValidationStatus.VALIDATED, true);
             }
             return new ValidatedContent("QUESTION", "QUESTION_GENERATION", "What did the source establish?", """
                     {"activityType":"MCQ","question":"What did the source establish?","expectedAnswer":"First",
-                     "concept":"Review concept","correctOption":"A",
-                     "options":[{"id":"A","text":"First"},{"id":"B","text":"Second"}]}
+                     "concept":"Review concept","learningObjective":"Use the source", "correctOption":"A",
+                     "options":[{"id":"A","text":"First"},{"id":"B","text":"Second"}],
+                     "difficulty":"FOUNDATIONAL","explanation":"The source supports the first answer.",
+                     "sourceReferences":[],"limitations":[]}
                     """, request.groundingMode().name(), "SOURCE_GROUNDED_GENERATED", "QUESTION_GENERATION_V2",
                     "2", "GEMINI", "fixture", null, ActivityAiTaskPort.ValidationStatus.VALIDATED, true);
         }

@@ -1,0 +1,37 @@
+.progress-page {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.progress-evidence {
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border-subtle, #e2e8f0);
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.progress-evidence dl > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: 0.25rem 1rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--color-border-subtle, #e2e8f0);
+}
+
+.progress-evidence dd {
+  margin-inline-start: 0;
+}
+
+.progress-state {
+  font-weight: 600;
+}
+
+.progress-state[data-state="STRONG"] { color: #00515a; }
+.progress-state[data-state="DEVELOPING"] { color: #4d5a9c; }
+.progress-state[data-state="WEAK"] { color: #5d3c6c; }
+
+.progress-observed {
+  display: block;
+  font-size: 0.875rem;
+}

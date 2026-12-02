@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.EnumMap;
 
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -42,6 +43,7 @@ import com.hippocampus.learning.port.TopicRepository;
 import com.hippocampus.progress.port.StudentAttemptRepository;
 import com.hippocampus.progress.domain.EvidenceProjector;
 import com.hippocampus.progress.port.EvidenceEventRepository;
+import com.hippocampus.progress.port.LearningEvidenceReader;
 import com.hippocampus.progress.port.LearningEvidenceRepository;
 import com.hippocampus.review.port.ReviewRepository;
 
@@ -93,8 +95,10 @@ public class StudyMissionApplicationConfiguration {
     StudyMissionLearningStateAssembler studyMissionLearningStateAssembler(
             @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
             boolean deterministicPilot,
-            org.springframework.beans.factory.ObjectProvider<ReviewRepository> reviews) {
-        return new StudyMissionLearningStateAssembler(deterministicPilot, reviews.getIfAvailable());
+            ObjectProvider<ReviewRepository> reviews,
+            ObjectProvider<LearningEvidenceReader> evidence) {
+        return new StudyMissionLearningStateAssembler(deterministicPilot, reviews.getIfAvailable(),
+                evidence.getIfAvailable());
     }
 
     @Bean
@@ -112,7 +116,8 @@ public class StudyMissionApplicationConfiguration {
             StudyMissionSourceCatalog sourceCatalog,
             StudyMissionRepository missions,
             LearningEngine learningEngine,
-            Clock studyMissionClock) {
+            Clock studyMissionClock,
+            StudyMissionLearningStateAssembler learningState) {
         return new StartStudyMissionUseCase(
                 currentUser,
                 topics,
@@ -120,7 +125,8 @@ public class StudyMissionApplicationConfiguration {
                 sourceCatalog,
                 missions,
                 learningEngine,
-                studyMissionClock);
+                studyMissionClock,
+                learningState);
     }
 
     @Bean

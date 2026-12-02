@@ -60,7 +60,7 @@ public class GetStudyMissionUseCase {
                 mission.id(), mission.status().name(),
                 mission.learningState() == null ? null : mission.learningState().name(),
                 currentActivity, mission.availableTimeMinutes(), mission.originalStartedAt(),
-                mission.completedAt(), mission.stoppedAt(), mission.updatedAt());
+                mission.completedAt(), mission.stoppedAt(), mission.updatedAt(), mission.reviewRecordId() != null);
     }
 
     private CurrentActivity currentActivity(StudyMission mission, UUID ownerId) {
@@ -162,7 +162,8 @@ public class GetStudyMissionUseCase {
             Instant startedAt,
             Instant completedAt,
             Instant stoppedAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            boolean reviewMission) {}
 
     public record CurrentActivity(
             UUID id,
