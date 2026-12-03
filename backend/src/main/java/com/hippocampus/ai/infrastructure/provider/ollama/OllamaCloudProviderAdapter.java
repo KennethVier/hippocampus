@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,6 +61,11 @@ public final class OllamaCloudProviderAdapter implements AiProviderAdapter {
     }
 
     @Override
+    public boolean supportsSourceImages() {
+        return true;
+    }
+
+    @Override
     public ProviderExecutionResult execute(ProviderExecutionRequest request) {
         Objects.requireNonNull(request, "request must not be null");
         validateRequest(request);
@@ -97,6 +104,9 @@ public final class OllamaCloudProviderAdapter implements AiProviderAdapter {
     public ProviderEventStream stream(ProviderExecutionRequest request) {
         Objects.requireNonNull(request, "request must not be null");
         validateRequest(request);
+        if (request.sourceImage().isPresent()) {
+            throw failure(ProviderFailureType.UNSUPPORTED_TASK);
+        }
         OllamaChatRequest providerRequest = providerRequest(request, true);
 
         return consumer -> consumeStream(
@@ -191,8 +201,10 @@ public final class OllamaCloudProviderAdapter implements AiProviderAdapter {
         return new OllamaChatRequest(
                 request.target().modelId(),
                 List.of(
-                        new OllamaMessage("system", request.promptContext().systemPrompt()),
-                        new OllamaMessage("user", request.promptContext().taskPrompt())),
+                        new OllamaMessage("system", request.promptContext().systemPrompt(), List.of()),
+                        new OllamaMessage("user", request.promptContext().taskPrompt(), request.sourceImage()
+                                .map(image -> List.of(Base64.getEncoder().encodeToString(image.bytes())))
+                                .orElseGet(List::of))),
                 stream,
                 format,
                 Map.copyOf(options));
@@ -301,13 +313,15 @@ public final class OllamaCloudProviderAdapter implements AiProviderAdapter {
             Object format,
             Map<String, Integer> options) {}
 
+    record OllamaMessage(String role, String content, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> images) {}
+
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record OllamaMessage(String role, String content) {}
+    record OllamaResponseMessage(String content) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record OllamaChatResponse(
             String model,
-            OllamaMessage message,
+            OllamaResponseMessage message,
             Boolean done,
             @JsonProperty("done_reason") String doneReason,
             @JsonProperty("prompt_eval_count") Integer promptEvalCount,

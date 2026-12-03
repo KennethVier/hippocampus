@@ -5,6 +5,7 @@ import java.util.Optional;
 
 public enum PromptId {
     HIPPOCAMPUS_SYSTEM_V1(1, null),
+    HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1(1, null),
     EXPLANATION_V1(1, AiTaskType.EXPLANATION),
     EXPLANATION_V2(2, AiTaskType.EXPLANATION),
     QUESTION_GENERATION_V1(1, AiTaskType.QUESTION_GENERATION),

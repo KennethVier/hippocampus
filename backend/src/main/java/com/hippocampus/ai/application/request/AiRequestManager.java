@@ -102,6 +102,9 @@ public final class AiRequestManager implements AutoCloseable {
         Objects.requireNonNull(submission, "submission must not be null");
         ProviderExecutionRequest request = submission.providerRequest();
         Objects.requireNonNull(consumer, "consumer must not be null");
+        if (request.sourceImage().isPresent()) {
+            return CompletableFuture.failedFuture(failure(request.target().providerId(), ProviderFailureType.UNSUPPORTED_TASK));
+        }
         StreamAttempt streamAttempt = new StreamAttempt();
         return submit(submission.userId(), request, priority, adapter -> {
             adapter.stream(request).consume(event -> {
@@ -139,7 +142,7 @@ public final class AiRequestManager implements AutoCloseable {
         synchronized (lock) {
             ensureOpen();
             state = providers.get(request.target().providerId());
-            if (state == null) {
+            if (state == null || (request.sourceImage().isPresent() && !state.adapter.supportsSourceImages())) {
                 return CompletableFuture.failedFuture(failure(request.target().providerId(), ProviderFailureType.UNSUPPORTED_TASK));
             }
             Instant now = clock.instant();

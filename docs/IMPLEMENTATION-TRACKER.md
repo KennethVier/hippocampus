@@ -2344,7 +2344,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** RAG
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Allow source images to participate in EvidencePackage.
 - **Build:** Retrieve linked VisualAssets using chunk/node/caption/nearby-text relevance and task need.
 - **How it works:** Text grounding still controls source scope.
@@ -2353,7 +2353,9 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Relevant source figure accompanies evidence.
 - **Definition of Done:** Visual retrieval tests pass.
 - **Authority:** Documents 13,14
-- **Evidence / link:** Focused validation passed (21 tests, 0 failures, 0 errors, 0 skipped): 14 in `BuildEvidencePackageTests`, 6 in `JdbcEvidenceVisualRepositoryIntegrationTests`, and 1 in `Phase4RetrievalGateIntegrationTests`, including the Golden anatomy fixture and PostgreSQL source-scope checks. The product owner reported independent implementation approval and a scoped security pass. Full backend `clean verify` is deferred to GitHub CI.
+- **Evidence / link:** Focused validation passed (21 tests, 0 failures, 0 errors, 0 skipped): 14 in `BuildEvidencePackageTests`, 6 in `JdbcEvidenceVisualRepositoryIntegrationTests`, and 1 in `Phase4RetrievalGateIntegrationTests`, including the Golden anatomy fixture and PostgreSQL source-scope checks.
+- **Completion evidence:** Implementation PR [#245](https://github.com/KennethVier/hippocampus/pull/245) merged into `main`. The independent implementation review approved the change and the independent scoped security review passed, as reported by the product owner.
+- **CI evidence:** Pre-merge run [#701](https://github.com/KennethVier/hippocampus/actions/runs/46930652441) and post-merge run [#702](https://github.com/KennethVier/hippocampus/actions/runs/47204054683) passed.
 - **Notes / blockers:** _None_
 
 ## P9-02 — Enable validated multimodal provider route
@@ -2370,7 +2372,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 10,15
 - **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Provider qualification, CI validation, and independent review are pending.
 
 ## P9-03 — Implement visual activity task contract
 

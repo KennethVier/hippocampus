@@ -9,6 +9,7 @@ import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import com.hippocampus.ai.application.prompt.PromptTokenBudget;
+import com.hippocampus.ai.application.routing.MultimodalContract;
 import com.hippocampus.ai.application.routing.ProviderId;
 import com.hippocampus.ai.application.routing.ProviderRoutingCandidate;
 import com.hippocampus.ai.application.routing.ProviderRoutingPreference;
@@ -36,7 +37,7 @@ public final class AiTaskExecutionProperties {
         this.tasks = tasks;
     }
 
-    AiTaskExecutionPolicy toPolicy(Set<ProviderId> configuredProviders) {
+    AiTaskExecutionPolicy toPolicy(Set<ProviderId> configuredProviders, Set<ProviderId> imageProviders) {
         Objects.requireNonNull(configuredProviders, "configuredProviders must not be null");
         Map<AiTaskType, TaskProperties> configuredTasks = Objects.requireNonNull(
                 tasks, "hippocampus.ai.task-execution.tasks must be configured");
@@ -46,7 +47,7 @@ public final class AiTaskExecutionProperties {
             if (task == null) {
                 throw invalid("missing task configuration for " + taskType);
             }
-            options.put(taskType, task.toOptions(taskType, configuredProviders));
+            options.put(taskType, task.toOptions(taskType, configuredProviders, imageProviders));
         }
         return new AiTaskExecutionPolicy(options);
     }
@@ -67,7 +68,7 @@ public final class AiTaskExecutionProperties {
         public void setCandidates(List<CandidateProperties> value) { this.candidates = value; }
 
         private AiTaskExecutionOptions toOptions(
-                AiTaskType taskType, Set<ProviderId> configuredProviders) {
+                AiTaskType taskType, Set<ProviderId> configuredProviders, Set<ProviderId> imageProviders) {
             if (maxContextTokens == null || reservedOutputTokens == null) {
                 throw invalid("token budget is incomplete for " + taskType);
             }
@@ -89,6 +90,12 @@ public final class AiTaskExecutionProperties {
                         && candidate.rateLimitAvailable();
                 if (eligible && !configuredProviders.contains(candidate.providerId())) {
                     throw invalid("eligible " + taskType + " route references unavailable provider adapter "
+                            + candidate.providerId());
+                }
+                if (eligible && !imageProviders.contains(candidate.providerId())
+                        && candidate.evaluationApprovedMultimodalContracts().stream()
+                                .anyMatch(contract -> contract.taskType() == taskType)) {
+                    throw invalid("eligible source-image route references unavailable image transport for "
                             + candidate.providerId());
                 }
                 eligibleRoute |= eligible;
@@ -114,6 +121,8 @@ public final class AiTaskExecutionProperties {
         private Integer costRank;
         private Integer latencyRank;
         private Integer routingPriority;
+        private Set<MultimodalContract> supportedMultimodalContracts = Set.of();
+        private Set<MultimodalContract> evaluationApprovedMultimodalContracts = Set.of();
 
         public ProviderId getProviderId() { return providerId; }
         public void setProviderId(ProviderId value) { this.providerId = value; }
@@ -135,6 +144,12 @@ public final class AiTaskExecutionProperties {
         public void setLatencyRank(Integer value) { this.latencyRank = value; }
         public Integer getRoutingPriority() { return routingPriority; }
         public void setRoutingPriority(Integer value) { this.routingPriority = value; }
+        public Set<MultimodalContract> getSupportedMultimodalContracts() { return supportedMultimodalContracts; }
+        public void setSupportedMultimodalContracts(Set<MultimodalContract> value) { this.supportedMultimodalContracts = value; }
+        public Set<MultimodalContract> getEvaluationApprovedMultimodalContracts() { return evaluationApprovedMultimodalContracts; }
+        public void setEvaluationApprovedMultimodalContracts(Set<MultimodalContract> value) {
+            this.evaluationApprovedMultimodalContracts = value;
+        }
 
         private ProviderRoutingCandidate toCandidate(AiTaskType taskType) {
             if (providerId == null || modelId == null || modelId.isBlank()
@@ -153,7 +168,9 @@ public final class AiTaskExecutionProperties {
                     rateLimitAvailable,
                     costRank,
                     latencyRank,
-                    routingPriority);
+                    routingPriority,
+                    supportedMultimodalContracts,
+                    evaluationApprovedMultimodalContracts);
         }
     }
 

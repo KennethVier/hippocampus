@@ -8,6 +8,11 @@ public interface AiProviderAdapter {
 
     boolean supports(AiTaskType taskType);
 
+    /** Transport support for complete structured requests with a source image. */
+    default boolean supportsSourceImages() {
+        return false;
+    }
+
     ProviderExecutionResult execute(ProviderExecutionRequest request);
 
     ProviderEventStream stream(ProviderExecutionRequest request);

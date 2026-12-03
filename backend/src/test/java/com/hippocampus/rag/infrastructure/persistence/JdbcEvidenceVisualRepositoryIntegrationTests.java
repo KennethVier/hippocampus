@@ -20,10 +20,13 @@ import com.hippocampus.rag.application.HybridLexicalSignal;
 import com.hippocampus.rag.domain.EvidenceLimitationCode;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.EvidencePackageBudget;
+import com.hippocampus.rag.domain.EvidenceReferenceKind;
+import com.hippocampus.rag.domain.EvidenceSourceReference;
 import com.hippocampus.rag.domain.GroundingMode;
 import com.hippocampus.rag.domain.RetrievalQuality;
 import com.hippocampus.rag.domain.RetrievalScope;
 import com.hippocampus.rag.domain.RetrievalScopeTarget;
+import com.hippocampus.rag.port.EvidenceImageRepository;
 import com.hippocampus.rag.port.EvidenceVisualRepository;
 import com.hippocampus.rag.port.EvidenceVisualSource;
 import com.hippocampus.testing.PostgresIntegrationTestSupport;
@@ -179,6 +182,50 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
                     List.of(candidate(chunk, material, nodeA, 1)), 5);
 
             assertThat(evidence.visuals()).extracting(visual -> visual.visualId()).containsExactly(sameNode);
+        }
+    }
+
+    @Test
+    void readsImageObjectMetadataOnlyForAnOwnedActiveVisualAndAuthorizedChunkLink() {
+        try (ConfigurableApplicationContext context = startApplication()) {
+            JdbcClient jdbc = context.getBean(JdbcClient.class);
+            UUID owner = insertUser(jdbc, "image-owner");
+            UUID otherUser = insertUser(jdbc, "image-other");
+            Material material = insertMaterial(jdbc, owner, "ACTIVE", 2);
+            UUID node = insertNode(jdbc, material.activeVersion(), "Allowed");
+            UUID otherNode = insertNode(jdbc, material.activeVersion(), "Outside scope");
+            UUID linked = insertChunk(jdbc, material.activeVersion(), node, 1, true);
+            UUID unlinked = insertChunk(jdbc, material.activeVersion(), node, 2, true);
+            UUID visual = insertVisual(jdbc, material.activeVersion(), node, 1, "OTHER", null, null, "SUPPORTED");
+            link(jdbc, linked, visual, material.activeVersion(), "NEARBY");
+            EvidenceSourceReference source = new EvidenceSourceReference(
+                    EvidenceReferenceKind.VISUAL, material.id(), material.activeVersion(), node, null, visual, 1);
+            RetrievalScopeTarget target = new RetrievalScopeTarget(material.activeVersion(), Set.of(node));
+            RetrievalScope scope = scope(owner, target);
+            EvidenceImageRepository repository = context.getBean(EvidenceImageRepository.class);
+
+            assertThat(repository.findLinkedImage(scope, source, Set.of(linked, unlinked)))
+                    .singleElement().satisfies(row -> {
+                        assertThat(row.chunkId()).isEqualTo(linked);
+                        assertThat(row.storageKey().value()).isEqualTo("private/" + visual);
+                        assertThat(row.contentHash()).isEqualTo(visual.toString());
+                    });
+            assertThat(repository.findLinkedImage(scope(otherUser, target), source, Set.of(linked))).isEmpty();
+            assertThat(repository.findLinkedImage(scope(owner,
+                    new RetrievalScopeTarget(material.activeVersion(), Set.of(otherNode))), source, Set.of(linked))).isEmpty();
+            assertThat(repository.findLinkedImage(scope, source, Set.of(unlinked))).isEmpty();
+            EvidenceSourceReference forgedPage = new EvidenceSourceReference(
+                    EvidenceReferenceKind.VISUAL, material.id(), material.activeVersion(), node, null, visual, 2);
+            assertThat(repository.findLinkedImage(scope, forgedPage, Set.of(linked))).isEmpty();
+
+            jdbc.sql("UPDATE visual_assets SET interpretation_status = 'UNASSESSED' WHERE id = ?")
+                    .param(visual).update();
+            assertThat(repository.findLinkedImage(scope, source, Set.of(linked))).isEmpty();
+            jdbc.sql("UPDATE visual_assets SET interpretation_status = 'SUPPORTED' WHERE id = ?")
+                    .param(visual).update();
+            jdbc.sql("UPDATE materials SET active_version_id = ? WHERE id = ?")
+                    .params(material.historicalVersion(), material.id()).update();
+            assertThat(repository.findLinkedImage(scope, source, Set.of(linked))).isEmpty();
         }
     }
 

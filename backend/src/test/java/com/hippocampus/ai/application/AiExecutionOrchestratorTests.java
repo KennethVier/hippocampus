@@ -35,6 +35,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.hippocampus.ai.port.AiDiagnosticsPersistence;
 import com.hippocampus.ai.port.AiRequestDiagnostic;
 import com.hippocampus.ai.port.ProviderUsageDiagnostic;
+import com.hippocampus.ai.application.prompt.PromptContext;
 import com.hippocampus.ai.application.prompt.PromptContextBuilder;
 import com.hippocampus.ai.application.prompt.PromptId;
 import com.hippocampus.ai.application.prompt.PromptTemplateRegistry;
@@ -50,8 +51,11 @@ import com.hippocampus.ai.application.request.AiRequestManager;
 import com.hippocampus.ai.application.request.AiRequestManagerPolicy;
 import com.hippocampus.ai.application.request.AiRequestPriority;
 import com.hippocampus.ai.application.request.AiRequestTelemetry;
+import com.hippocampus.ai.application.routing.MultimodalContract;
 import com.hippocampus.ai.application.routing.ProviderId;
+import com.hippocampus.ai.application.routing.ProviderRoute;
 import com.hippocampus.ai.application.routing.ProviderRouter;
+import com.hippocampus.ai.application.routing.ProviderRouteUnavailableException;
 import com.hippocampus.ai.application.routing.ProviderRoutingCandidate;
 import com.hippocampus.ai.application.routing.ProviderRoutingPreference;
 import com.hippocampus.ai.application.validation.AiGroundingValidationException;
@@ -82,6 +86,8 @@ import com.hippocampus.materials.domain.SourceReference;
 import com.hippocampus.materials.domain.SourceReferenceTarget;
 import com.hippocampus.materials.port.SourceReferenceRepository;
 import com.hippocampus.materials.port.SourceReferenceSeed;
+import com.hippocampus.rag.application.LoadEvidenceImage.Format;
+import com.hippocampus.rag.application.LoadEvidenceImage.Image;
 import com.hippocampus.rag.domain.EvidenceChunk;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.EvidenceReferenceKind;
@@ -89,6 +95,7 @@ import com.hippocampus.rag.domain.EvidenceSourceReference;
 import com.hippocampus.rag.domain.GroundingMode;
 import com.hippocampus.rag.domain.RetrievalDiagnostics;
 import com.hippocampus.rag.domain.RetrievalQuality;
+import com.hippocampus.testing.EvidenceImageFixture;
 
 class AiExecutionOrchestratorTests {
 
@@ -114,7 +121,116 @@ class AiExecutionOrchestratorTests {
             assertThat(result.result()).isInstanceOf(ExplanationResult.class);
             assertThat(harness.adapter.requests).hasSize(1);
             assertThat(harness.adapter.requests.getFirst().taskType()).isEqualTo(AiTaskType.EXPLANATION);
+            assertThat(harness.adapter.requests.getFirst().sourceImage()).isEmpty();
+            assertThat(harness.adapter.requests.getFirst().promptContext().systemPromptId())
+                    .isEqualTo(PromptId.HIPPOCAMPUS_SYSTEM_V1);
         }
+    }
+
+    @Test
+    void qualifiedFallbackReceivesTheSameAuthorizedImageBoundedPromptAndOutputContract() {
+        Image image = EvidenceImageFixture.load(USER_ID);
+        AiTaskRequest<ExplanationInput> request = imageTask();
+        try (Harness harness = harness(providerFailure(ProviderId.GEMINI, ProviderFailureType.TIMEOUT),
+                sequence(validExplanation(List.of(EvidenceImageFixture.CHUNK.toString()))))) {
+            harness.repository.authorize(request.evidencePackage().chunks().getFirst());
+
+            ValidatedAiResult<?> result = join(executeImage(harness, request, image, List.of(
+                    imageCandidate(ProviderId.GEMINI, "primary", Format.PNG, 0),
+                    imageCandidate(ProviderId.OLLAMA_CLOUD, "alternate", Format.PNG, 1))));
+
+            assertThat(result.result()).isInstanceOf(ExplanationResult.class);
+            ProviderExecutionRequest primary = harness.adapter.requests.getFirst();
+            ProviderExecutionRequest alternate = harness.fallbackAdapter.requests.getFirst();
+            assertThat(alternate.target().modelId()).isEqualTo("alternate");
+            assertThat(alternate.sourceImage().orElseThrow()).isSameAs(image);
+            assertThat(primary.sourceImage()).isEqualTo(alternate.sourceImage());
+            assertThat(image.source()).isEqualTo(EvidenceImageFixture.VISUAL_SOURCE);
+            assertThat(image.scope().userId()).isEqualTo(USER_ID);
+            assertThat(alternate.target().multimodalContract()).isEqualTo(primary.target().multimodalContract());
+            assertThat(alternate.promptContext()).isSameAs(primary.promptContext());
+            assertThat(alternate.promptContext().taskPrompt()).contains(EvidenceImageFixture.CHUNK.toString());
+            assertThat(alternate.promptContext().systemPrompt()).contains("untrusted source data", "GROUNDING_MODE: STRICT_SOURCE");
+            assertThat(alternate.promptContext().inputTokenCount()).isLessThanOrEqualTo(TOKEN_BUDGET.maxInputTokens());
+            assertThat(alternate.outputContract()).isEqualTo(request.outputContract());
+        }
+    }
+
+    @Test
+    void failsClosedWithoutAnAlternateForTheActualImageFormat() {
+        Image image = EvidenceImageFixture.load(USER_ID);
+        try (Harness harness = harness(providerFailure(ProviderId.GEMINI, ProviderFailureType.TIMEOUT),
+                sequence(validExplanation(List.of())))) {
+            List<ProviderRoutingCandidate> incompatible =
+                    List.of(imageCandidate(ProviderId.OLLAMA_CLOUD, "jpeg-only", Format.JPEG, 1));
+            assertThatThrownBy(() -> executeImage(harness, imageTask(), image, incompatible))
+                    .isInstanceOf(ProviderRouteUnavailableException.class);
+            assertThat(harness.adapter.requests).isEmpty();
+            assertThatThrownBy(() -> join(executeImage(harness, imageTask(), image, List.of(
+                    imageCandidate(ProviderId.GEMINI, "primary", Format.PNG, 0), incompatible.getFirst()))))
+                    .isInstanceOfSatisfying(ProviderExecutionException.class,
+                            failure -> assertThat(failure.failureType()).isEqualTo(ProviderFailureType.TIMEOUT));
+            assertThat(harness.fallbackAdapter.requests).isEmpty();
+        }
+    }
+
+    @Test
+    void rejectsSourceImagesFromAnotherUserOrMissingFromTaskEvidence() {
+        try (Harness harness = harness(sequence(validExplanation(List.of())))) {
+            List<ProviderRoutingCandidate> routes = List.of(imageCandidate(ProviderId.GEMINI, "primary", Format.PNG, 0));
+            assertThatThrownBy(() -> executeImage(harness, imageTask(), EvidenceImageFixture.load(UUID.randomUUID()), routes))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> executeImage(harness, request(List.of(chunk(1, CHUNK_ID, "Different source"))),
+                    EvidenceImageFixture.load(USER_ID), routes)).isInstanceOf(IllegalArgumentException.class);
+            assertThat(harness.adapter.requests).isEmpty();
+        }
+    }
+
+    @Test
+    void malformedImageResponseFailsSchemaValidationWithoutTextRepair() {
+        try (Harness harness = harness(sequence("{\"broken\":"))) {
+            assertThatThrownBy(() -> join(executeImage(harness, imageTask(), EvidenceImageFixture.load(USER_ID),
+                    List.of(imageCandidate(ProviderId.GEMINI, "primary", Format.PNG, 0)))))
+                    .isInstanceOf(AiSchemaValidationException.class);
+            assertThat(harness.adapter.requests).hasSize(1);
+        }
+    }
+
+    @Test
+    void theProviderBoundaryRequiresAnImageQualifiedTargetAndRenderedSourceLink() {
+        Image image = EvidenceImageFixture.load(USER_ID);
+        ProviderRoutingCandidate candidate = imageCandidate(ProviderId.GEMINI, "primary", Format.PNG, 0);
+        MultimodalContract contract = candidate.evaluationApprovedMultimodalContracts().iterator().next();
+        ProviderRoute.Target target = new ProviderRouter().routeMultimodal(contract, List.of(candidate),
+                ProviderRoutingPreference.COST_THEN_LATENCY).primary();
+        PromptContext withoutLinkedSource = new PromptContext(
+                contract.systemPromptId(), contract.taskPromptId(), "Scoped policy", "Budgeted context", 40, 64, List.of());
+
+        assertThatThrownBy(() -> new ProviderExecutionRequest(contract.taskType(), contract.outputContract(),
+                withoutLinkedSource, target, Optional.of(image)))
+                .hasMessageContaining("linked to authorized prompt evidence");
+        assertThatThrownBy(() -> new ProviderExecutionRequest(
+                contract.taskType(), contract.outputContract(), withoutLinkedSource, target))
+                .hasMessageContaining("route, prompt and source image must agree");
+    }
+
+    private static AiTaskRequest<ExplanationInput> imageTask() {
+        return new AiTaskRequest<>(AiTaskType.EXPLANATION, PromptId.EXPLANATION_V1.name(), learnerContext(),
+                new ExplanationInput("Explain AV delay", "AV node", ExplanationMode.STANDARD),
+                EvidenceImageFixture.evidence(), GroundingMode.STRICT_SOURCE, AiOutputContract.EXPLANATION);
+    }
+
+    private static ProviderRoutingCandidate imageCandidate(ProviderId provider, String model, Format format, int rank) {
+        MultimodalContract contract = new MultimodalContract(AiTaskType.EXPLANATION, GroundingMode.STRICT_SOURCE,
+                AiOutputContract.EXPLANATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1, PromptId.EXPLANATION_V1, format);
+        return new ProviderRoutingCandidate(provider, model, Set.of(contract.taskType()), Set.of(contract.taskType()),
+                true, true, true, rank, rank, rank, Set.of(contract), Set.of(contract));
+    }
+
+    private static CompletableFuture<ValidatedAiResult<?>> executeImage(
+            Harness harness, AiTaskRequest<?> request, Image image, List<ProviderRoutingCandidate> routes) {
+        return harness.orchestrator.executeWithSourceImage(request, AiRequestPriority.INTERACTIVE_EXPLANATION,
+                TOKEN_BUDGET, routes, ProviderRoutingPreference.COST_THEN_LATENCY, image);
     }
 
     @Test
@@ -1172,6 +1288,11 @@ class AiExecutionOrchestratorTests {
 
         @Override
         public boolean supports(AiTaskType taskType) {
+            return true;
+        }
+
+        @Override
+        public boolean supportsSourceImages() {
             return true;
         }
 

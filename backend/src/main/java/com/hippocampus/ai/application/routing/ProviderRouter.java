@@ -5,6 +5,7 @@ import com.hippocampus.ai.domain.AiTaskType;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public final class ProviderRouter {
 
@@ -13,6 +14,22 @@ public final class ProviderRouter {
             List<ProviderRoutingCandidate> candidates,
             ProviderRoutingPreference preference) {
         Objects.requireNonNull(request, "request must not be null");
+        return route(request.taskType(), Optional.empty(), candidates, preference);
+    }
+
+    public ProviderRoute routeMultimodal(
+            MultimodalContract contract,
+            List<ProviderRoutingCandidate> candidates,
+            ProviderRoutingPreference preference) {
+        Objects.requireNonNull(contract, "contract must not be null");
+        return route(contract.taskType(), Optional.of(contract), candidates, preference);
+    }
+
+    private ProviderRoute route(
+            AiTaskType taskType,
+            Optional<MultimodalContract> multimodalContract,
+            List<ProviderRoutingCandidate> candidates,
+            ProviderRoutingPreference preference) {
         Objects.requireNonNull(candidates, "candidates must not be null");
         Objects.requireNonNull(preference, "preference must not be null");
         if (candidates.stream().anyMatch(Objects::isNull)) {
@@ -20,22 +37,24 @@ public final class ProviderRouter {
         }
 
         List<ProviderRoutingCandidate> eligible = candidates.stream()
-                .filter(candidate -> isEligible(candidate, request.taskType()))
+                .filter(candidate -> isEligible(candidate, taskType))
+                .filter(candidate -> multimodalContract.isEmpty()
+                        || candidate.evaluationApprovedMultimodalContracts().contains(multimodalContract.orElseThrow()))
                 .sorted(comparator(preference))
                 .toList();
         if (eligible.isEmpty()) {
-            throw new ProviderRouteUnavailableException(request.taskType());
+            throw new ProviderRouteUnavailableException(taskType);
         }
 
         ProviderRoutingCandidate primary = eligible.getFirst();
-        ProviderRoute.Target primaryTarget = target(primary);
+        ProviderRoute.Target primaryTarget = target(primary, multimodalContract);
         return new ProviderRoute(
                 primaryTarget,
                 eligible.stream()
                         .skip(1)
                         .filter(candidate -> candidate.providerId() != primary.providerId())
                         .findFirst()
-                        .map(ProviderRouter::target));
+                        .map(candidate -> target(candidate, multimodalContract)));
     }
 
     private static boolean isEligible(ProviderRoutingCandidate candidate, AiTaskType taskType) {
@@ -59,7 +78,8 @@ public final class ProviderRouter {
                 .thenComparing(ProviderRoutingCandidate::modelId);
     }
 
-    private static ProviderRoute.Target target(ProviderRoutingCandidate candidate) {
-        return new ProviderRoute.Target(candidate.providerId(), candidate.modelId());
+    private static ProviderRoute.Target target(
+            ProviderRoutingCandidate candidate, Optional<MultimodalContract> multimodalContract) {
+        return new ProviderRoute.Target(candidate.providerId(), candidate.modelId(), multimodalContract);
     }
 }

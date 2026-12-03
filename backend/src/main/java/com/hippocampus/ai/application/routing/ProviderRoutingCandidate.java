@@ -14,7 +14,17 @@ public record ProviderRoutingCandidate(
         boolean rateLimitAvailable,
         int costRank,
         int latencyRank,
-        int routingPriority) {
+        int routingPriority,
+        Set<MultimodalContract> supportedMultimodalContracts,
+        Set<MultimodalContract> evaluationApprovedMultimodalContracts) {
+
+    public ProviderRoutingCandidate(
+            ProviderId providerId, String modelId, Set<AiTaskType> supportedTasks,
+            Set<AiTaskType> evaluationApprovedTasks, boolean available, boolean quotaAvailable,
+            boolean rateLimitAvailable, int costRank, int latencyRank, int routingPriority) {
+        this(providerId, modelId, supportedTasks, evaluationApprovedTasks, available, quotaAvailable,
+                rateLimitAvailable, costRank, latencyRank, routingPriority, Set.of(), Set.of());
+    }
 
     public ProviderRoutingCandidate {
         Objects.requireNonNull(providerId, "providerId must not be null");
@@ -25,6 +35,15 @@ public record ProviderRoutingCandidate(
         evaluationApprovedTasks = immutableTaskSet(evaluationApprovedTasks, "evaluationApprovedTasks");
         if (!supportedTasks.containsAll(evaluationApprovedTasks)) {
             throw new IllegalArgumentException("evaluationApprovedTasks must be a subset of supportedTasks");
+        }
+        supportedMultimodalContracts = Set.copyOf(supportedMultimodalContracts);
+        evaluationApprovedMultimodalContracts = Set.copyOf(evaluationApprovedMultimodalContracts);
+        if (!supportedMultimodalContracts.containsAll(evaluationApprovedMultimodalContracts)
+                || !supportedTasks.containsAll(supportedMultimodalContracts.stream()
+                        .map(MultimodalContract::taskType).toList())
+                || !evaluationApprovedTasks.containsAll(evaluationApprovedMultimodalContracts.stream()
+                        .map(MultimodalContract::taskType).toList())) {
+            throw new IllegalArgumentException("Multimodal support and approval must match candidate task eligibility");
         }
         requireNonNegative(costRank, "costRank");
         requireNonNegative(latencyRank, "latencyRank");

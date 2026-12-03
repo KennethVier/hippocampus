@@ -1,5 +1,6 @@
 package com.hippocampus.ai.infrastructure.provider.ollama;
 
+import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.imageRequest;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.liveExplanationRequest;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.request;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.validateLiveExplanation;
@@ -17,6 +18,7 @@ import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,8 @@ class OllamaCloudProviderAdapterTests {
         fixture.server().expect(requestTo("https://ollama.com/api/chat"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + SECRET))
+                .andExpect(jsonPath("$.messages[0].images").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.messages[1].images").doesNotHaveJsonPath())
                 .andExpect(content().json("""
                         {
                           "model":"cloud-selected",
@@ -98,6 +102,28 @@ class OllamaCloudProviderAdapterTests {
         assertThat(result.usage().outputTokens()).contains(5);
         assertThat(result.usage().totalTokens()).isEmpty();
         assertThat(result.latency().isNegative()).isFalse();
+        fixture.server().verify();
+    }
+
+    @Test
+    void sendsOriginalImageOnlyOnTheUserMessageWithExistingSchemaAndBudget() {
+        ProviderExecutionRequest request = imageRequest(ProviderId.OLLAMA_CLOUD, "qualified-fixture");
+        String encoded = Base64.getEncoder().encodeToString(request.sourceImage().orElseThrow().bytes());
+        Fixture fixture = fixture();
+        fixture.server().expect(requestTo("https://ollama.com/api/chat"))
+                .andExpect(jsonPath("$.model").value("qualified-fixture"))
+                .andExpect(jsonPath("$.messages[0].content").value(request.promptContext().systemPrompt()))
+                .andExpect(jsonPath("$.messages[0].images").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.messages[1].content").value(request.promptContext().taskPrompt()))
+                .andExpect(jsonPath("$.messages[1].images.length()").value(1))
+                .andExpect(jsonPath("$.messages[1].images[0]").value(encoded))
+                .andExpect(jsonPath("$.format.type").value("object"))
+                .andExpect(jsonPath("$.options.num_predict").value(64))
+                .andRespond(withSuccess("{\"message\":{\"role\":\"assistant\",\"content\":\"{}\"}}",
+                        MediaType.APPLICATION_JSON));
+
+        fixture.adapter().execute(request);
+
         fixture.server().verify();
     }
 

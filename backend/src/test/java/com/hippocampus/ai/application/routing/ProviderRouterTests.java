@@ -3,6 +3,7 @@ package com.hippocampus.ai.application.routing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.hippocampus.ai.application.prompt.PromptId;
 import com.hippocampus.ai.domain.ActivityType;
 import com.hippocampus.ai.domain.AiOutputContract;
 import com.hippocampus.ai.domain.AiTaskContext;
@@ -18,6 +19,7 @@ import com.hippocampus.ai.domain.QuestionDifficulty;
 import com.hippocampus.ai.domain.QuestionGenerationInput;
 import com.hippocampus.ai.domain.ResponseEvaluationInput;
 import com.hippocampus.ai.domain.StructuredOutputRepairInput;
+import com.hippocampus.rag.application.LoadEvidenceImage.Format;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.GroundingMode;
 import com.hippocampus.rag.domain.RetrievalDiagnostics;
@@ -33,7 +35,70 @@ import org.junit.jupiter.api.Test;
 class ProviderRouterTests {
 
     private static final AiTaskType TASK = AiTaskType.EXPLANATION;
+    private static final MultimodalContract SOURCE_IMAGE = new MultimodalContract(TASK, GroundingMode.STRICT_SOURCE,
+            AiOutputContract.EXPLANATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1, PromptId.EXPLANATION_V1, Format.PNG);
     private final ProviderRouter router = new ProviderRouter();
+
+    @Test
+    void selectsOnlyModelsWithExplicitSupportAndApprovalForTheImageContract() {
+        ProviderRoutingCandidate unsupported = candidate(ProviderId.GEMINI, "text", 0, 0, 0);
+        ProviderRoutingCandidate unqualified = multimodal(ProviderId.GEMINI, "advertised-vision", 1, SOURCE_IMAGE, false);
+        ProviderRoutingCandidate qualified = multimodal(ProviderId.OLLAMA_CLOUD, "qualified", 2, SOURCE_IMAGE, true);
+
+        ProviderRoute route = router.routeMultimodal(SOURCE_IMAGE, List.of(unsupported, unqualified, qualified),
+                ProviderRoutingPreference.COST_THEN_LATENCY);
+
+        assertThat(route.primary().modelId()).isEqualTo("qualified");
+        assertThat(route.primary().multimodalContract()).contains(SOURCE_IMAGE);
+        assertThat(route.fallback()).isEmpty();
+        assertThatThrownBy(() -> router.routeMultimodal(SOURCE_IMAGE, List.of(unsupported, unqualified),
+                ProviderRoutingPreference.COST_THEN_LATENCY)).isInstanceOf(ProviderRouteUnavailableException.class);
+    }
+
+    @Test
+    void fallbackSkipsSameProviderAndModelsQualifiedForOtherImageContracts() {
+        MultimodalContract otherFormat = new MultimodalContract(TASK, GroundingMode.STRICT_SOURCE,
+                AiOutputContract.EXPLANATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1, PromptId.EXPLANATION_V1, Format.JPEG);
+        MultimodalContract otherGrounding = new MultimodalContract(TASK, GroundingMode.SOURCE_FIRST,
+                AiOutputContract.EXPLANATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1, PromptId.EXPLANATION_V1, Format.PNG);
+        MultimodalContract otherPrompt = new MultimodalContract(TASK, GroundingMode.STRICT_SOURCE,
+                AiOutputContract.EXPLANATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1, PromptId.EXPLANATION_V2, Format.PNG);
+        List<ProviderRoutingCandidate> candidates = List.of(
+                multimodal(ProviderId.GEMINI, "primary", 0, SOURCE_IMAGE, true),
+                multimodal(ProviderId.GEMINI, "same-provider", 1, SOURCE_IMAGE, true),
+                multimodal(ProviderId.OLLAMA_CLOUD, "jpeg-only", 2, otherFormat, true),
+                multimodal(ProviderId.OLLAMA_CLOUD, "source-first", 3, otherGrounding, true),
+                multimodal(ProviderId.OLLAMA_CLOUD, "other-prompt", 4, otherPrompt, true));
+
+        assertThat(router.routeMultimodal(SOURCE_IMAGE, candidates, ProviderRoutingPreference.COST_THEN_LATENCY)
+                .fallback()).isEmpty();
+        List<ProviderRoutingCandidate> withCompatible = append(candidates,
+                multimodal(ProviderId.OLLAMA_CLOUD, "compatible", 5, SOURCE_IMAGE, true));
+        ProviderRoute route = router.routeMultimodal(SOURCE_IMAGE, withCompatible,
+                ProviderRoutingPreference.COST_THEN_LATENCY);
+
+        assertThat(route.fallback()).hasValueSatisfying(target -> {
+            assertThat(target.modelId()).isEqualTo("compatible");
+            assertThat(target.multimodalContract()).contains(SOURCE_IMAGE);
+        });
+    }
+
+    @Test
+    void existingTextRouteKeepsItsRanksAndCarriesNoImageContract() {
+        ProviderRoutingCandidate text = candidate(ProviderId.GEMINI, "text", 0, 0, 0);
+        ProviderRoutingCandidate image = multimodal(ProviderId.OLLAMA_CLOUD, "vision", 1, SOURCE_IMAGE, true);
+        ProviderRoute route = router.route(request(TASK), List.of(text, image),
+                ProviderRoutingPreference.COST_THEN_LATENCY);
+
+        assertThat(route.primary()).isEqualTo(new ProviderRoute.Target(ProviderId.GEMINI, "text"));
+        assertThat(route.fallback()).contains(new ProviderRoute.Target(ProviderId.OLLAMA_CLOUD, "vision"));
+    }
+
+    private static ProviderRoutingCandidate multimodal(
+            ProviderId provider, String model, int rank, MultimodalContract contract, boolean approved) {
+        return new ProviderRoutingCandidate(provider, model, Set.of(TASK), Set.of(TASK),
+                true, true, true, rank, rank, rank, Set.of(contract), approved ? Set.of(contract) : Set.of());
+    }
 
     @Test
     void routesOnlyCandidatesMeetingEveryEligibilityCondition() {

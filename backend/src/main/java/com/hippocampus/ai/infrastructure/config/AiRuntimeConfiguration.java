@@ -61,6 +61,10 @@ public class AiRuntimeConfiguration {
         Set<ProviderId> configuredProviders = providerAdapters.stream()
                 .map(AiProviderAdapter::providerId)
                 .collect(Collectors.toUnmodifiableSet());
-        return properties.toPolicy(configuredProviders);
+        Set<ProviderId> imageProviders = providerAdapters.stream()
+                .filter(AiProviderAdapter::supportsSourceImages)
+                .map(AiProviderAdapter::providerId)
+                .collect(Collectors.toUnmodifiableSet());
+        return properties.toPolicy(configuredProviders, imageProviders);
     }
 }

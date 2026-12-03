@@ -23,8 +23,11 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.google.genai.common.GoogleGenAiThinkingLevel;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.content.Media;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.util.MimeTypeUtils;
 
 import com.hippocampus.ai.application.provider.AiProviderAdapter;
 import com.hippocampus.ai.application.provider.ProviderExecutionException;
@@ -59,6 +62,11 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
     @Override
     public boolean supports(AiTaskType taskType) {
         return taskType != null;
+    }
+
+    @Override
+    public boolean supportsSourceImages() {
+        return true;
     }
 
     @Override
@@ -100,6 +108,9 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
     public ProviderEventStream stream(ProviderExecutionRequest request) {
         Objects.requireNonNull(request, "request must not be null");
         validateRequest(request);
+        if (request.sourceImage().isPresent()) {
+            throw failure(ProviderFailureType.UNSUPPORTED_TASK);
+        }
         Prompt prompt = prompt(request);
 
         return consumer -> consumeStream(request, prompt, Objects.requireNonNull(consumer, "consumer must not be null"));
@@ -159,9 +170,14 @@ public final class GeminiProviderAdapter implements AiProviderAdapter {
     }
 
     private static Prompt prompt(ProviderExecutionRequest request) {
+        UserMessage user = request.sourceImage().map(image -> UserMessage.builder()
+                .text(request.promptContext().taskPrompt())
+                .media(new Media(MimeTypeUtils.parseMimeType(image.format().mediaType()),
+                        new ByteArrayResource(image.bytes())))
+                .build()).orElseGet(() -> new UserMessage(request.promptContext().taskPrompt()));
         return new Prompt(List.of(
                 new SystemMessage(request.promptContext().systemPrompt()),
-                new UserMessage(request.promptContext().taskPrompt())), requestOptions(request));
+                user), requestOptions(request));
     }
 
     /** Builds the options used for execution, also available to offline qualification evidence. */

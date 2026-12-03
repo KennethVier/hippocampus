@@ -13,5 +13,8 @@ public record AiRequestSubmission(
     public AiRequestSubmission {
         Objects.requireNonNull(userId, "userId must not be null");
         Objects.requireNonNull(providerRequest, "providerRequest must not be null");
+        if (providerRequest.sourceImage().filter(image -> !image.scope().userId().equals(userId)).isPresent()) {
+            throw new IllegalArgumentException("Source image does not belong to the submitting user");
+        }
     }
 }

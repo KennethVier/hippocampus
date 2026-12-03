@@ -1,19 +1,28 @@
 package com.hippocampus.ai.infrastructure.provider;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import com.hippocampus.ai.application.prompt.PromptContext;
 import com.hippocampus.ai.application.prompt.PromptId;
 import com.hippocampus.ai.application.provider.ProviderExecutionRequest;
 import com.hippocampus.ai.application.provider.ProviderExecutionResult;
+import com.hippocampus.ai.application.routing.MultimodalContract;
 import com.hippocampus.ai.application.routing.ProviderId;
 import com.hippocampus.ai.application.routing.ProviderRoute;
+import com.hippocampus.ai.application.routing.ProviderRouter;
+import com.hippocampus.ai.application.routing.ProviderRoutingCandidate;
+import com.hippocampus.ai.application.routing.ProviderRoutingPreference;
 import com.hippocampus.ai.application.validation.AiOutputValidator;
 import com.hippocampus.ai.application.validation.AiSchemaValidationException;
 import com.hippocampus.ai.domain.AiOutputContract;
 import com.hippocampus.ai.domain.AiTaskType;
 import com.hippocampus.ai.domain.ValidatedAiResult;
 import com.hippocampus.ai.infrastructure.validation.JacksonAiStructuredOutputDecoder;
+import com.hippocampus.rag.application.LoadEvidenceImage.Image;
+import com.hippocampus.testing.EvidenceImageFixture;
 
 public final class ProviderTestFixtures {
     private ProviderTestFixtures() {}
@@ -58,6 +67,23 @@ public final class ProviderTestFixtures {
                         1024,
                         List.of()),
                 new ProviderRoute.Target(providerId, modelId));
+    }
+
+    public static ProviderExecutionRequest imageRequest(ProviderId providerId, String modelId) {
+        Image image = EvidenceImageFixture.load(new UUID(0, 10));
+        PromptContext prompt = new PromptContext(PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1,
+                PromptId.EXPLANATION_V1, "bounded system policy", "bounded task context", 10, 64,
+                List.of(new PromptContext.IncludedSource(1, EvidenceImageFixture.CHUNK,
+                        EvidenceImageFixture.MATERIAL, EvidenceImageFixture.VERSION, EvidenceImageFixture.NODE, 1, 1)));
+        MultimodalContract contract = new MultimodalContract(AiTaskType.EXPLANATION, image.scope().groundingMode(),
+                AiOutputContract.EXPLANATION, prompt.systemPromptId(), prompt.taskPromptId(), image.format());
+        ProviderRoutingCandidate candidate = new ProviderRoutingCandidate(providerId, modelId,
+                Set.of(contract.taskType()), Set.of(contract.taskType()), true, true, true, 0, 0, 0,
+                Set.of(contract), Set.of(contract));
+        ProviderRoute.Target target = new ProviderRouter().routeMultimodal(contract, List.of(candidate),
+                ProviderRoutingPreference.COST_THEN_LATENCY).primary();
+        return new ProviderExecutionRequest(contract.taskType(), contract.outputContract(), prompt, target,
+                Optional.of(image));
     }
 
     public static ValidatedAiResult<?> validateLiveExplanation(ProviderExecutionResult result) {
