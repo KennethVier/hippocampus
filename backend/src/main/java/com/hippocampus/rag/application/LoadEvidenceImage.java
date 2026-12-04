@@ -19,6 +19,7 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.BinaryObjectStore;
 import com.hippocampus.materials.port.BinaryObjectStoreException;
 import com.hippocampus.rag.domain.EvidencePackage;
@@ -60,10 +61,14 @@ public final class LoadEvidenceImage {
         EvidenceVisual visual = evidence.visuals().stream()
                 .filter(candidate -> candidate.visualId().equals(visualId))
                 .findFirst().orElseThrow(LoadEvidenceImage::unavailable);
-        if (!scope.allows(visual.materialVersionId(), visual.documentNodeId())
-                || !Set.of("SUPPORTED", "LIMITED").contains(visual.interpretationStatus())) {
+        if (!scope.allows(visual.materialVersionId(), visual.documentNodeId())) {
             throw unavailable();
         }
+        VisualInterpretationStatus retrievedStatus = switch (visual.interpretationStatus()) {
+            case "SUPPORTED" -> VisualInterpretationStatus.SUPPORTED;
+            case "LIMITED" -> VisualInterpretationStatus.LIMITED;
+            default -> throw unavailable();
+        };
         EvidenceSourceReference source = evidence.sourceReferences().stream()
                 .filter(reference -> reference.kind() == EvidenceReferenceKind.VISUAL
                         && visualId.equals(reference.visualId()))
@@ -85,9 +90,14 @@ public final class LoadEvidenceImage {
         LinkedImage stored = matches.getFirst();
         if (matches.stream().anyMatch(match -> !selectedLinks.contains(match.chunkId())
                 || !stored.storageKey().equals(match.storageKey())
-                || !stored.contentHash().equals(match.contentHash()))) {
+                || !stored.contentHash().equals(match.contentHash())
+                || (match.interpretationStatus() != VisualInterpretationStatus.SUPPORTED
+                        && match.interpretationStatus() != VisualInterpretationStatus.LIMITED))) {
             throw unavailable();
         }
+        VisualInterpretationStatus interpretationStatus =
+                matches.stream().anyMatch(match -> match.interpretationStatus() == VisualInterpretationStatus.LIMITED)
+                        ? VisualInterpretationStatus.LIMITED : retrievedStatus;
         BoundedImageOutput output = new BoundedImageOutput();
         try {
             storage.get(stored.storageKey(), output);
@@ -99,7 +109,7 @@ public final class LoadEvidenceImage {
             throw unavailable();
         }
         return new Image(scope, source, matches.stream().map(LinkedImage::chunkId)
-                .collect(Collectors.toUnmodifiableSet()), requireFormat(bytes), bytes);
+                .collect(Collectors.toUnmodifiableSet()), interpretationStatus, requireFormat(bytes), bytes);
     }
 
     private static RetrievalScope intersect(RetrievalScope retrieved, RetrievalScope current) {
@@ -183,14 +193,16 @@ public final class LoadEvidenceImage {
         private final RetrievalScope scope;
         private final EvidenceSourceReference source;
         private final Set<UUID> linkedChunkIds;
+        private final VisualInterpretationStatus interpretationStatus;
         private final Format format;
         private final byte[] bytes;
 
         private Image(RetrievalScope scope, EvidenceSourceReference source, Set<UUID> linkedChunkIds,
-                Format format, byte[] bytes) {
+                VisualInterpretationStatus interpretationStatus, Format format, byte[] bytes) {
             this.scope = scope;
             this.source = source;
             this.linkedChunkIds = linkedChunkIds;
+            this.interpretationStatus = interpretationStatus;
             this.format = format;
             this.bytes = bytes;
         }
@@ -198,6 +210,7 @@ public final class LoadEvidenceImage {
         public RetrievalScope scope() { return scope; }
         public EvidenceSourceReference source() { return source; }
         public Set<UUID> linkedChunkIds() { return linkedChunkIds; }
+        public VisualInterpretationStatus interpretationStatus() { return interpretationStatus; }
         public Format format() { return format; }
         public byte[] bytes() { return bytes.clone(); }
     }

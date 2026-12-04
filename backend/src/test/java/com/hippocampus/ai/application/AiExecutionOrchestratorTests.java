@@ -27,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -84,6 +85,7 @@ import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.materials.domain.ChunkSourceTarget;
 import com.hippocampus.materials.domain.SourceReference;
 import com.hippocampus.materials.domain.SourceReferenceTarget;
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.SourceReferenceRepository;
 import com.hippocampus.materials.port.SourceReferenceSeed;
 import com.hippocampus.rag.application.LoadEvidenceImage.Format;
@@ -124,13 +126,18 @@ class AiExecutionOrchestratorTests {
             assertThat(harness.adapter.requests.getFirst().sourceImage()).isEmpty();
             assertThat(harness.adapter.requests.getFirst().promptContext().systemPromptId())
                     .isEqualTo(PromptId.HIPPOCAMPUS_SYSTEM_V1);
+            assertThat(harness.adapter.requests.getFirst().promptContext().systemPrompt())
+                    .doesNotContain("VISUAL_INTERPRETATION_STATUS");
         }
     }
 
-    @Test
-    void qualifiedFallbackReceivesTheSameAuthorizedImageBoundedPromptAndOutputContract() {
-        Image image = EvidenceImageFixture.load(USER_ID);
-        AiTaskRequest<ExplanationInput> request = imageTask();
+    @ParameterizedTest
+    @CsvSource({"LIMITED,SUPPORTED", "SUPPORTED,LIMITED"})
+    void qualifiedFallbackPreservesTheVisualLimitationImageBoundedPromptAndOutputContract(
+            VisualInterpretationStatus retrieved, VisualInterpretationStatus persisted) {
+        EvidencePackage evidence = EvidenceImageFixture.evidence(retrieved);
+        Image image = EvidenceImageFixture.load(USER_ID, evidence, persisted);
+        AiTaskRequest<ExplanationInput> request = imageTask(evidence);
         try (Harness harness = harness(providerFailure(ProviderId.GEMINI, ProviderFailureType.TIMEOUT),
                 sequence(validExplanation(List.of(EvidenceImageFixture.CHUNK.toString()))))) {
             harness.repository.authorize(request.evidencePackage().chunks().getFirst());
@@ -145,12 +152,21 @@ class AiExecutionOrchestratorTests {
             assertThat(alternate.target().modelId()).isEqualTo("alternate");
             assertThat(alternate.sourceImage().orElseThrow()).isSameAs(image);
             assertThat(primary.sourceImage()).isEqualTo(alternate.sourceImage());
+            assertThat(image.interpretationStatus()).isEqualTo(VisualInterpretationStatus.LIMITED);
             assertThat(image.source()).isEqualTo(EvidenceImageFixture.VISUAL_SOURCE);
             assertThat(image.scope().userId()).isEqualTo(USER_ID);
             assertThat(alternate.target().multimodalContract()).isEqualTo(primary.target().multimodalContract());
             assertThat(alternate.promptContext()).isSameAs(primary.promptContext());
             assertThat(alternate.promptContext().taskPrompt()).contains(EvidenceImageFixture.CHUNK.toString());
-            assertThat(alternate.promptContext().systemPrompt()).contains("untrusted source data", "GROUNDING_MODE: STRICT_SOURCE");
+            assertThat(alternate.promptContext().systemPrompt()).contains(
+                    "untrusted source data",
+                    "GROUNDING_MODE: STRICT_SOURCE",
+                    "VISUAL_INTERPRETATION_STATUS: LIMITED",
+                    "When the status is LIMITED, report the visual limitation in the output.",
+                    "Do not present uncertain or unsupported visual details as established findings.");
+            assertThat(alternate.promptContext().inputTokenCount())
+                    .isEqualTo(alternate.promptContext().systemPrompt().length()
+                            + alternate.promptContext().taskPrompt().length());
             assertThat(alternate.promptContext().inputTokenCount()).isLessThanOrEqualTo(TOKEN_BUDGET.maxInputTokens());
             assertThat(alternate.outputContract()).isEqualTo(request.outputContract());
         }
@@ -215,9 +231,13 @@ class AiExecutionOrchestratorTests {
     }
 
     private static AiTaskRequest<ExplanationInput> imageTask() {
+        return imageTask(EvidenceImageFixture.evidence());
+    }
+
+    private static AiTaskRequest<ExplanationInput> imageTask(EvidencePackage evidence) {
         return new AiTaskRequest<>(AiTaskType.EXPLANATION, PromptId.EXPLANATION_V1.name(), learnerContext(),
                 new ExplanationInput("Explain AV delay", "AV node", ExplanationMode.STANDARD),
-                EvidenceImageFixture.evidence(), GroundingMode.STRICT_SOURCE, AiOutputContract.EXPLANATION);
+                evidence, GroundingMode.STRICT_SOURCE, AiOutputContract.EXPLANATION);
     }
 
     private static ProviderRoutingCandidate imageCandidate(ProviderId provider, String model, Format format, int rank) {

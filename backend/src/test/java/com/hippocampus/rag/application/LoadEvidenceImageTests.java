@@ -23,7 +23,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.BinaryObjectStore;
 import com.hippocampus.rag.port.EvidenceImageRepository;
 import com.hippocampus.rag.port.RetrievalScopeSource;
@@ -51,6 +53,38 @@ class LoadEvidenceImageTests {
         assertThat(image.source()).isEqualTo(VISUAL_SOURCE);
         assertThat(image.linkedChunkIds()).containsExactly(CHUNK);
         assertThat(image.format()).isEqualTo(format);
+        assertThat(image.interpretationStatus()).isEqualTo(VisualInterpretationStatus.SUPPORTED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"LIMITED,SUPPORTED", "SUPPORTED,LIMITED", "LIMITED,LIMITED"})
+    void retainsLimitedFromRetrievedOrCurrentlyPersistedEvidence(
+            VisualInterpretationStatus retrieved, VisualInterpretationStatus persisted) {
+        byte[] png = imageBytes("png", 1);
+        LoadEvidenceImage imageLoader = loader(OWNER, CURRENT,
+                (scope, source, chunks) -> List.of(storedImage(png, persisted)), storage(png));
+
+        LoadEvidenceImage.Image image = imageLoader.execute(scope(OWNER, Set.of()), evidence(retrieved), VISUAL);
+
+        assertThat(image.interpretationStatus()).isEqualTo(VisualInterpretationStatus.LIMITED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"UNASSESSED", "UNSUPPORTED", "FAILED"})
+    void deniesIneligibleRetrievedOrPersistedStatusesBeforeReadingStorage(VisualInterpretationStatus ineligible) {
+        BinaryObjectStore storage = mock(BinaryObjectStore.class);
+        EvidenceImageRepository images = mock(EvidenceImageRepository.class);
+        assertThatThrownBy(() -> loader(OWNER, CURRENT, images, storage)
+                .execute(scope(OWNER, Set.of()), evidence(ineligible), VISUAL))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(images);
+
+        byte[] png = imageBytes("png", 1);
+        LoadEvidenceImage imageLoader = loader(OWNER, CURRENT,
+                (scope, source, chunks) -> List.of(storedImage(png, ineligible)), storage);
+        assertThatThrownBy(() -> imageLoader.execute(scope(OWNER, Set.of()), evidence(), VISUAL))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(storage);
     }
 
     @Test

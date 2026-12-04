@@ -19,11 +19,14 @@ import java.util.UUID;
 import javax.imageio.ImageIO;
 
 import com.hippocampus.identity.domain.AuthenticatedUser;
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.BinaryObjectKey;
 import com.hippocampus.materials.port.BinaryObjectStore;
 import com.hippocampus.rag.application.BuildRetrievalScope;
 import com.hippocampus.rag.application.LoadEvidenceImage;
 import com.hippocampus.rag.domain.EvidenceChunk;
+import com.hippocampus.rag.domain.EvidenceLimitation;
+import com.hippocampus.rag.domain.EvidenceLimitationCode;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.EvidenceReferenceKind;
 import com.hippocampus.rag.domain.EvidenceSourceReference;
@@ -50,14 +53,20 @@ public final class EvidenceImageFixture {
     private EvidenceImageFixture() {}
 
     public static EvidencePackage evidence() {
+        return evidence(VisualInterpretationStatus.SUPPORTED);
+    }
+
+    public static EvidencePackage evidence(VisualInterpretationStatus status) {
         EvidenceChunk chunk = new EvidenceChunk(1, CHUNK, MATERIAL, VERSION, NODE, 1,
                 "The AV node delays cardiac conduction.", 1, 1, List.of(), "TEXT", "NATIVE", "HIGH");
         EvidenceVisual visual = new EvidenceVisual(VISUAL, MATERIAL, VERSION, NODE, 1,
-                "ANATOMY_DIAGRAM", "Cardiac conduction", null, "SUPPORTED", Set.of(CHUNK), Set.of("NEARBY"));
+                "ANATOMY_DIAGRAM", "Cardiac conduction", null, status.name(), Set.of(CHUNK), Set.of("NEARBY"));
         EvidenceSourceReference chunkSource = new EvidenceSourceReference(
                 EvidenceReferenceKind.CHUNK, MATERIAL, VERSION, NODE, CHUNK, null, 1);
+        List<EvidenceLimitation> limitations = status == VisualInterpretationStatus.LIMITED
+                ? List.of(new EvidenceLimitation(EvidenceLimitationCode.LIMITED_VISUAL_INTERPRETATION)) : List.of();
         return new EvidencePackage(RetrievalQuality.STRONG, GroundingMode.STRICT_SOURCE,
-                List.of(chunk), List.of(visual), List.of(chunkSource, VISUAL_SOURCE), List.of(),
+                List.of(chunk), List.of(visual), List.of(chunkSource, VISUAL_SOURCE), limitations,
                 new RetrievalDiagnostics(1, 1, List.of(CHUNK), List.of(VISUAL), Set.of(MATERIAL), Set.of(),
                         RetrievalQuality.STRONG));
     }
@@ -68,10 +77,15 @@ public final class EvidenceImageFixture {
     }
 
     public static LoadEvidenceImage.Image load(UUID user) {
+        return load(user, evidence(), VisualInterpretationStatus.SUPPORTED);
+    }
+
+    public static LoadEvidenceImage.Image load(UUID user, EvidencePackage evidence,
+            VisualInterpretationStatus persistedStatus) {
         byte[] bytes = imageBytes("png", 1);
         return loader(user, List.of(new RetrievalScopeSource(VERSION, NODE)),
-                (scope, source, chunks) -> List.of(storedImage(bytes)), storage(bytes))
-                .execute(scope(user, Set.of(NODE)), evidence(), VISUAL);
+                (scope, source, chunks) -> List.of(storedImage(bytes, persistedStatus)), storage(bytes))
+                .execute(scope(user, Set.of(NODE)), evidence, VISUAL);
     }
 
     public static LoadEvidenceImage loader(UUID user, List<RetrievalScopeSource> currentSources,
@@ -81,9 +95,13 @@ public final class EvidenceImageFixture {
     }
 
     public static EvidenceImageRepository.LinkedImage storedImage(byte[] bytes) {
+        return storedImage(bytes, VisualInterpretationStatus.SUPPORTED);
+    }
+
+    public static EvidenceImageRepository.LinkedImage storedImage(byte[] bytes, VisualInterpretationStatus status) {
         try {
             return new EvidenceImageRepository.LinkedImage(CHUNK, STORAGE_KEY,
-                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)));
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes)), status);
         } catch (NoSuchAlgorithmException failure) {
             throw new AssertionError(failure);
         }

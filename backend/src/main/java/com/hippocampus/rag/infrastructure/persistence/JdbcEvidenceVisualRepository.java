@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.BinaryObjectKey;
 import com.hippocampus.rag.domain.EvidenceSourceReference;
 import com.hippocampus.rag.domain.RetrievalScope;
@@ -78,7 +79,9 @@ public final class JdbcEvidenceVisualRepository implements EvidenceVisualReposit
         if (scope.isEmpty() || selectedChunkIds.isEmpty()) {
             return List.of();
         }
-        return scopedVisuals("SELECT DISTINCT c.id, va.storage_key, va.content_hash\n", """
+        return scopedVisuals("""
+                SELECT DISTINCT c.id, va.storage_key, va.content_hash, va.interpretation_status
+                """, """
                 AND va.id = :visualId
                 AND m.id = :materialId
                 AND va.material_version_id = :versionId
@@ -94,7 +97,8 @@ public final class JdbcEvidenceVisualRepository implements EvidenceVisualReposit
                 .query((row, rowNumber) -> new LinkedImage(
                         row.getObject("id", UUID.class),
                         new BinaryObjectKey(row.getString("storage_key")),
-                        row.getString("content_hash")))
+                        row.getString("content_hash"),
+                        VisualInterpretationStatus.valueOf(row.getString("interpretation_status"))))
                 .list();
     }
 

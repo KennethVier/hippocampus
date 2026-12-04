@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.rag.application.BuildEvidencePackage;
 import com.hippocampus.rag.application.BuildEvidencePackage.VisualIntent;
 import com.hippocampus.rag.application.HybridCandidate;
@@ -209,6 +210,7 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
                         assertThat(row.chunkId()).isEqualTo(linked);
                         assertThat(row.storageKey().value()).isEqualTo("private/" + visual);
                         assertThat(row.contentHash()).isEqualTo(visual.toString());
+                        assertThat(row.interpretationStatus()).isEqualTo(VisualInterpretationStatus.SUPPORTED);
                     });
             assertThat(repository.findLinkedImage(scope(otherUser, target), source, Set.of(linked))).isEmpty();
             assertThat(repository.findLinkedImage(scope(owner,
@@ -218,9 +220,15 @@ class JdbcEvidenceVisualRepositoryIntegrationTests extends PostgresIntegrationTe
                     EvidenceReferenceKind.VISUAL, material.id(), material.activeVersion(), node, null, visual, 2);
             assertThat(repository.findLinkedImage(scope, forgedPage, Set.of(linked))).isEmpty();
 
-            jdbc.sql("UPDATE visual_assets SET interpretation_status = 'UNASSESSED' WHERE id = ?")
+            jdbc.sql("UPDATE visual_assets SET interpretation_status = 'LIMITED' WHERE id = ?")
                     .param(visual).update();
-            assertThat(repository.findLinkedImage(scope, source, Set.of(linked))).isEmpty();
+            assertThat(repository.findLinkedImage(scope, source, Set.of(linked))).singleElement()
+                    .satisfies(row -> assertThat(row.interpretationStatus()).isEqualTo(VisualInterpretationStatus.LIMITED));
+            for (String status : List.of("UNASSESSED", "UNSUPPORTED", "FAILED")) {
+                jdbc.sql("UPDATE visual_assets SET interpretation_status = ? WHERE id = ?")
+                        .params(status, visual).update();
+                assertThat(repository.findLinkedImage(scope, source, Set.of(linked))).isEmpty();
+            }
             jdbc.sql("UPDATE visual_assets SET interpretation_status = 'SUPPORTED' WHERE id = ?")
                     .param(visual).update();
             jdbc.sql("UPDATE materials SET active_version_id = ? WHERE id = ?")

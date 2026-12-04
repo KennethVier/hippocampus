@@ -140,7 +140,7 @@ public final class AiExecutionOrchestrator {
                     || !request.evidencePackage().sourceReferences().contains(image.source())) {
                 throw new IllegalArgumentException("Source image is outside the authorized task evidence");
             }
-            originalPrompt = promptContextBuilder.buildWithSourceImage(request, tokenBudget);
+            originalPrompt = promptContextBuilder.buildWithSourceImage(request, tokenBudget, image);
             MultimodalContract contract = new MultimodalContract(request.taskType(), request.groundingMode(),
                     request.outputContract(), originalPrompt.systemPromptId(), originalPrompt.taskPromptId(), image.format());
             route = providerRouter.routeMultimodal(contract, routingCandidates, routingPreference);
