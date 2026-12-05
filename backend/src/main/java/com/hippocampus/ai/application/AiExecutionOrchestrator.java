@@ -29,6 +29,7 @@ import com.hippocampus.ai.application.request.AiRequestManager;
 import com.hippocampus.ai.application.request.AiRequestPriority;
 import com.hippocampus.ai.application.request.AiRequestSubmission;
 import com.hippocampus.ai.application.request.AiRequestTelemetry;
+import com.hippocampus.ai.application.routing.MultimodalContract;
 import com.hippocampus.ai.application.routing.ProviderRoute;
 import com.hippocampus.ai.application.routing.ProviderRouter;
 import com.hippocampus.ai.application.routing.ProviderRoutingCandidate;
@@ -42,6 +43,7 @@ import com.hippocampus.ai.domain.AiTaskType;
 import com.hippocampus.ai.domain.StructuredOutputRepairInput;
 import com.hippocampus.ai.domain.ValidatedAiResult;
 import com.hippocampus.identity.port.CurrentUser;
+import com.hippocampus.rag.application.LoadEvidenceImage.Image;
 
 /**
  * Provider-independent execution flow for complete, machine-consumed AI responses.
@@ -102,6 +104,26 @@ public final class AiExecutionOrchestrator {
             PromptTokenBudget tokenBudget,
             List<ProviderRoutingCandidate> routingCandidates,
             ProviderRoutingPreference routingPreference) {
+        return execute(request, priority, tokenBudget, routingCandidates, routingPreference, Optional.empty());
+    }
+
+    public CompletableFuture<ValidatedAiResult<?>> executeWithSourceImage(
+            AiTaskRequest<?> request,
+            AiRequestPriority priority,
+            PromptTokenBudget tokenBudget,
+            List<ProviderRoutingCandidate> routingCandidates,
+            ProviderRoutingPreference routingPreference,
+            Image sourceImage) {
+        return execute(request, priority, tokenBudget, routingCandidates, routingPreference, Optional.of(sourceImage));
+    }
+
+    private CompletableFuture<ValidatedAiResult<?>> execute(
+            AiTaskRequest<?> request,
+            AiRequestPriority priority,
+            PromptTokenBudget tokenBudget,
+            List<ProviderRoutingCandidate> routingCandidates,
+            ProviderRoutingPreference routingPreference,
+            Optional<Image> sourceImage) {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(priority, "priority must not be null");
         Objects.requireNonNull(tokenBudget, "tokenBudget must not be null");
@@ -109,8 +131,25 @@ public final class AiExecutionOrchestrator {
         Objects.requireNonNull(routingPreference, "routingPreference must not be null");
 
         UUID authenticatedUserId = currentUser.authenticatedUser().userId();
-        PromptContext originalPrompt = promptContextBuilder.build(request, tokenBudget);
-        ProviderRoute route = providerRouter.route(request, routingCandidates, routingPreference);
+        PromptContext originalPrompt;
+        ProviderRoute route;
+        if (sourceImage.isPresent()) {
+            Image image = sourceImage.orElseThrow();
+            if (!image.scope().userId().equals(authenticatedUserId)
+                    || image.scope().groundingMode() != request.groundingMode()
+                    || !request.evidencePackage().sourceReferences().contains(image.source())) {
+                throw new IllegalArgumentException("Source image is outside the authorized task evidence");
+            }
+            originalPrompt = promptContextBuilder.buildWithSourceImage(request, tokenBudget, image);
+            MultimodalContract contract = new MultimodalContract(request.taskType(), request.groundingMode(),
+                    request.outputContract(), originalPrompt.systemPromptId(), originalPrompt.taskPromptId(), image.format());
+            route = providerRouter.routeMultimodal(contract, routingCandidates, routingPreference);
+        } else {
+            originalPrompt = promptContextBuilder.build(request, tokenBudget);
+            route = providerRouter.route(request, routingCandidates, routingPreference);
+        }
+        ProviderExecutionRequest providerRequest = new ProviderExecutionRequest(
+                request.taskType(), request.outputContract(), originalPrompt, route.primary(), sourceImage);
 
         CompletableFuture<ValidatedAiResult<?>> outcome = new CompletableFuture<>();
         AtomicReference<CompletableFuture<?>> activeExecution = new AtomicReference<>();
@@ -125,8 +164,7 @@ public final class AiExecutionOrchestrator {
 
         startGeneration(
                 request,
-                originalPrompt,
-                route.primary(),
+                providerRequest,
                 route.fallback(),
                 authenticatedUserId,
                 priority,
@@ -138,8 +176,7 @@ public final class AiExecutionOrchestrator {
 
     private void startGeneration(
             AiTaskRequest<?> request,
-            PromptContext originalPrompt,
-            ProviderRoute.Target target,
+            ProviderExecutionRequest providerRequest,
             Optional<ProviderRoute.Target> fallback,
             UUID authenticatedUserId,
             AiRequestPriority priority,
@@ -150,7 +187,8 @@ public final class AiExecutionOrchestrator {
             return;
         }
 
-        ProviderExecutionRequest providerRequest = providerRequest(request, originalPrompt, target);
+        PromptContext originalPrompt = providerRequest.promptContext();
+        ProviderRoute.Target target = providerRequest.target();
         long startedNanos = System.nanoTime();
         CompletableFuture<ProviderExecutionResult> generation = requestManager.execute(
                 new AiRequestSubmission(authenticatedUserId, providerRequest), priority);
@@ -174,8 +212,7 @@ public final class AiExecutionOrchestrator {
                             target.providerId(), fallbackTarget.providerId(), request.taskType());
                     startGeneration(
                             request,
-                            originalPrompt,
-                            fallbackTarget,
+                            providerRequest.withTarget(fallbackTarget),
                             Optional.empty(),
                             authenticatedUserId,
                             priority,
@@ -202,7 +239,7 @@ public final class AiExecutionOrchestrator {
                     outcome.completeExceptionally(diagnosticsFailure);
                     return;
                 }
-                if (request.taskType() == AiTaskType.STRUCTURED_OUTPUT_REPAIR) {
+                if (request.taskType() == AiTaskType.STRUCTURED_OUTPUT_REPAIR || providerRequest.sourceImage().isPresent()) {
                     outcome.completeExceptionally(schemaFailure);
                     return;
                 }

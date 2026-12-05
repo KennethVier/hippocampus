@@ -100,6 +100,7 @@ class PromptTemplateRegistryTests {
     void registersOnlyUniqueApprovedPromptIdentities() {
         assertThat(EnumSet.allOf(PromptId.class)).containsExactly(
                 PromptId.HIPPOCAMPUS_SYSTEM_V1,
+                PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1,
                 PromptId.EXPLANATION_V1,
                 PromptId.EXPLANATION_V2,
                 PromptId.QUESTION_GENERATION_V1,
@@ -444,6 +445,9 @@ class PromptTemplateRegistryTests {
                 Map.entry(
                 PromptId.HIPPOCAMPUS_SYSTEM_V1,
                         "7b7921cc02c2d998a661b59fade6c3a8d198e026a2f5f1e0a8b30a2c6296672d"),
+                Map.entry(
+                PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1,
+                        "17bb7fa8e2d2c22c9d8c3b5f7af23f9d7f8ea853bb5fefe4ef5e63fea2972451"),
                 Map.entry(
                 PromptId.EXPLANATION_V1,
                         "ea7c31d8c0da7e8c29f6753e873dc2c8b65354d03d26ac447f0b5403e6745145"),

@@ -9,6 +9,7 @@ import com.hippocampus.ai.domain.LearnerContext;
 import com.hippocampus.ai.domain.QuestionGenerationInput;
 import com.hippocampus.ai.domain.ResponseEvaluationInput;
 import com.hippocampus.ai.domain.StructuredOutputRepairInput;
+import com.hippocampus.rag.application.LoadEvidenceImage.Image;
 import com.hippocampus.rag.domain.EvidenceChunk;
 import com.hippocampus.rag.domain.GroundingMode;
 import java.util.ArrayList;
@@ -43,7 +44,16 @@ public final class PromptContextBuilder {
     }
 
     public PromptContext build(AiTaskRequest<?> request, PromptTokenBudget budget) {
-        return build(request, budget, null);
+        return build(request, budget, registry.resolveSystemPolicy(), null);
+    }
+
+    public PromptContext buildWithSourceImage(AiTaskRequest<?> request, PromptTokenBudget budget, Image image) {
+        Objects.requireNonNull(image, "image must not be null");
+        PromptTemplate policy = registry.resolveSystemPolicy(PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1.name());
+        PromptTemplate renderedPolicy = new PromptTemplate(policy.promptId(), policy.version(), policy.authority(),
+                policy.content().replace("{groundingMode}", request.groundingMode().name())
+                        .replace("{visualInterpretationStatus}", image.interpretationStatus().name()));
+        return build(request, budget, renderedPolicy, null);
     }
 
     public PromptContext buildRepair(AiTaskRequest<StructuredOutputRepairInput> request,
@@ -53,14 +63,14 @@ public final class PromptContextBuilder {
                 || !originalPrompt.taskPromptId().name().equals(request.taskContext().originalTaskPromptVersion())) {
             throw new IllegalArgumentException("Repair context does not match the original prompt");
         }
-        return build(request, budget, originalPrompt);
+        return build(request, budget, registry.resolveSystemPolicy(), originalPrompt);
     }
 
-    private PromptContext build(AiTaskRequest<?> request, PromptTokenBudget budget, PromptContext originalPrompt) {
+    private PromptContext build(AiTaskRequest<?> request, PromptTokenBudget budget,
+            PromptTemplate systemTemplate, PromptContext originalPrompt) {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(budget, "budget must not be null");
 
-        PromptTemplate systemTemplate = registry.resolveSystemPolicy();
         PromptTemplate taskTemplate = registry.resolveTask(request);
         BuildState state = mandatoryState(request, taskTemplate, originalPrompt);
         RenderedPrompt rendered = render(systemTemplate.content(), taskTemplate.content(), state.variables());

@@ -1,5 +1,6 @@
 package com.hippocampus.ai.infrastructure.provider.gemini;
 
+import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.imageRequest;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.liveExplanationRequest;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.request;
 import static com.hippocampus.ai.infrastructure.provider.ProviderTestFixtures.validateLiveExplanation;
@@ -8,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -18,6 +20,7 @@ import java.util.ArrayList;
 
 import com.google.genai.errors.ClientException;
 import com.google.genai.errors.ServerException;
+import com.google.genai.types.Part;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -55,6 +58,42 @@ import com.hippocampus.ai.infrastructure.provider.ProviderStructuredOutputSchema
 import reactor.core.publisher.Flux;
 
 class GeminiProviderAdapterTests {
+
+    @Test
+    void sendsOriginalImageAsInlineMediaWithBoundedTextAndStructuredOutput() {
+        ProviderExecutionRequest request = imageRequest(ProviderId.GEMINI, "qualified-fixture");
+        ChatModel model = mock(ChatModel.class);
+        when(model.call(any(Prompt.class))).thenReturn(new ChatResponse(List.of(
+                new Generation(new AssistantMessage("{}")))));
+
+        new GeminiProviderAdapter(model).execute(request);
+
+        ArgumentCaptor<Prompt> captured = ArgumentCaptor.forClass(Prompt.class);
+        verify(model).call(captured.capture());
+        var outbound = GoogleGenAiRequestTestSupport.request(captured.getValue(), GoogleGenAiChatOptions.builder().build());
+        assertThat(outbound.modelName()).isEqualTo(request.target().modelId());
+        assertThat(outbound.config().maxOutputTokens()).contains(request.promptContext().reservedOutputTokens());
+        assertThat(outbound.config().responseMimeType()).contains("application/json");
+        List<Part> parts = outbound.contents().getLast().parts().orElseThrow();
+        assertThat(parts.stream().flatMap(part -> part.text().stream()).toList())
+                .contains(request.promptContext().taskPrompt());
+        assertThat(parts.stream().flatMap(part -> part.inlineData().stream()).toList()).singleElement()
+                .satisfies(blob -> {
+                    assertThat(blob.mimeType()).contains("image/png");
+                    assertThat(blob.data().orElseThrow()).containsExactly(request.sourceImage().orElseThrow().bytes());
+                });
+    }
+
+    @Test
+    void imageQualificationForCompleteStructuredRequestsDoesNotAllowStreaming() {
+        ChatModel model = mock(ChatModel.class);
+        ProviderExecutionRequest request = imageRequest(ProviderId.GEMINI, "qualified-fixture");
+
+        assertThatThrownBy(() -> new GeminiProviderAdapter(model).stream(request))
+                .isInstanceOfSatisfying(ProviderExecutionException.class,
+                        failure -> assertThat(failure.failureType()).isEqualTo(ProviderFailureType.UNSUPPORTED_TASK));
+        verifyNoInteractions(model);
+    }
 
     @Test
     void retainsFinishReasonAcrossRequestManagerExecutionMetadata() {

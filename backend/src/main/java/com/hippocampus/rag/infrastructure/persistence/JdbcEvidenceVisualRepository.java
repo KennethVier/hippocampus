@@ -7,15 +7,21 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
+import com.hippocampus.materials.port.BinaryObjectKey;
+import com.hippocampus.rag.domain.EvidenceSourceReference;
 import com.hippocampus.rag.domain.RetrievalScope;
+import com.hippocampus.rag.port.EvidenceImageRepository;
 import com.hippocampus.rag.port.EvidenceVisualRepository;
 import com.hippocampus.rag.port.EvidenceVisualSource;
 
-public final class JdbcEvidenceVisualRepository implements EvidenceVisualRepository {
-    private static final String BASE_QUERY = """
+public final class JdbcEvidenceVisualRepository implements EvidenceVisualRepository, EvidenceImageRepository {
+    private static final String VISUAL_COLUMNS = """
             SELECT c.id AS selected_chunk_id, va.id AS visual_id, m.id AS material_id,
                    va.material_version_id, va.document_node_id, va.page_number, va.visual_type,
                    va.caption, va.nearby_text, va.interpretation_status, cvl.relationship_type
+            """;
+    private static final String SCOPED_VISUALS = """
             FROM chunk_visual_links cvl
             JOIN chunks c
               ON c.id = cvl.chunk_id
@@ -51,12 +57,59 @@ public final class JdbcEvidenceVisualRepository implements EvidenceVisualReposit
         if (scope.isEmpty() || selectedChunkIds.isEmpty()) {
             return List.of();
         }
+        return scopedVisuals(VISUAL_COLUMNS, ORDER, scope, selectedChunkIds)
+                .query((row, rowNumber) -> new EvidenceVisualSource(
+                        row.getObject("selected_chunk_id", UUID.class),
+                        row.getObject("visual_id", UUID.class),
+                        row.getObject("material_id", UUID.class),
+                        row.getObject("material_version_id", UUID.class),
+                        row.getObject("document_node_id", UUID.class),
+                        row.getInt("page_number"),
+                        row.getString("visual_type"),
+                        row.getString("caption"),
+                        row.getString("nearby_text"),
+                        row.getString("interpretation_status"),
+                        row.getString("relationship_type")))
+                .list();
+    }
+
+    @Override
+    public List<LinkedImage> findLinkedImage(
+            RetrievalScope scope, EvidenceSourceReference visual, Set<UUID> selectedChunkIds) {
+        if (scope.isEmpty() || selectedChunkIds.isEmpty()) {
+            return List.of();
+        }
+        return scopedVisuals("""
+                SELECT DISTINCT c.id, va.storage_key, va.content_hash, va.interpretation_status
+                """, """
+                AND va.id = :visualId
+                AND m.id = :materialId
+                AND va.material_version_id = :versionId
+                AND va.document_node_id IS NOT DISTINCT FROM :nodeId
+                AND va.page_number = :pageNumber
+                AND va.interpretation_status IN ('SUPPORTED', 'LIMITED')
+                """, scope, selectedChunkIds)
+                .param("visualId", visual.visualId())
+                .param("materialId", visual.materialId())
+                .param("versionId", visual.materialVersionId())
+                .param("nodeId", visual.documentNodeId())
+                .param("pageNumber", visual.pageNumber())
+                .query((row, rowNumber) -> new LinkedImage(
+                        row.getObject("id", UUID.class),
+                        new BinaryObjectKey(row.getString("storage_key")),
+                        row.getString("content_hash"),
+                        VisualInterpretationStatus.valueOf(row.getString("interpretation_status"))))
+                .list();
+    }
+
+    private JdbcClient.StatementSpec scopedVisuals(
+            String columns, String constraints, RetrievalScope scope, Set<UUID> selectedChunkIds) {
         boolean hasWholeVersions = !scope.wholeMaterialVersionIds().isEmpty();
         boolean hasNodes = !scope.allowedDocumentNodeIds().isEmpty();
-        String sql = BASE_QUERY
+        String sql = columns + SCOPED_VISUALS
                 + authorizationClause("c", hasWholeVersions, hasNodes)
                 + authorizationClause("va", hasWholeVersions, hasNodes)
-                + ORDER;
+                + constraints;
         JdbcClient.StatementSpec statement = jdbc.sql(sql)
                 .param("selectedChunkIds", selectedChunkIds)
                 .param("userId", scope.userId())
@@ -67,19 +120,7 @@ public final class JdbcEvidenceVisualRepository implements EvidenceVisualReposit
         if (hasNodes) {
             statement = statement.param("nodeIds", scope.allowedDocumentNodeIds());
         }
-        return statement.query((row, rowNumber) -> new EvidenceVisualSource(
-                row.getObject("selected_chunk_id", UUID.class),
-                row.getObject("visual_id", UUID.class),
-                row.getObject("material_id", UUID.class),
-                row.getObject("material_version_id", UUID.class),
-                row.getObject("document_node_id", UUID.class),
-                row.getInt("page_number"),
-                row.getString("visual_type"),
-                row.getString("caption"),
-                row.getString("nearby_text"),
-                row.getString("interpretation_status"),
-                row.getString("relationship_type")))
-                .list();
+        return statement;
     }
 
     private static String authorizationClause(String alias, boolean hasWholeVersions, boolean hasNodes) {
