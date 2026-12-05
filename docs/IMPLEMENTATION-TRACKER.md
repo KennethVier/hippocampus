@@ -2362,7 +2362,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** AI
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Use image understanding only where evaluation proves capability.
 - **Build:** Add visual task support matrix to ProviderRouter; pass approved source image + bounded context to capable model.
 - **How it works:** Fallback only to provider supporting same multimodal contract.
@@ -2371,8 +2371,8 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Visual task routes safely.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 10,15
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Provider qualification, CI validation, and independent review are pending.
+- **Evidence / link:** 141 focused unit and offline provider transport contract tests passed on the corrected implementation. Full backend verification, frontend quality, security, authentication E2E, and Phase 1–6 and Phase 8 gates passed on reviewed implementation head `9e3b2cce77335e34754225df7d084c656a767f25` in [CI run #704](https://github.com/KennethVier/hippocampus/actions/runs/47238787535), following an infrastructure-only Maven HTTP 429 retry. Implementation review approved the corrected scope; scoped security review found no unresolved blockers in the authorization, image integrity, limitation propagation, exact-contract routing and fallback boundaries, with full backend and security CI now passing. [PR #246](https://github.com/KennethVier/hippocampus/pull/246).
+- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Live model/provider qualification remains pending. No live multimodal route is enabled by default; qualification is required before enabling a specific contract. P9-02 records routing/transport validation only, not a live provider evaluation pass. Merge and post-merge verification remain pending.
 
 ## P9-03 — Implement visual activity task contract
 
