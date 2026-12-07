@@ -202,7 +202,8 @@ public final class JdbcSourceReferenceRepository implements SourceReferenceRepos
                   AND m.active_version_id = sr.material_version_id
                   AND (sr.chunk_id IS NULL OR (c.id IS NOT NULL AND c.is_active = true))
                   AND (sr.document_node_id IS NULL OR dn.id IS NOT NULL)
-                  AND (sr.visual_asset_id IS NULL OR va.id IS NOT NULL)
+                  AND (sr.visual_asset_id IS NULL OR (va.id IS NOT NULL AND va.page_number = sr.page_number
+                       AND va.document_node_id IS NOT DISTINCT FROM sr.document_node_id))
                   AND (sr.page_number IS NULL OR mv.page_count IS NULL OR sr.page_number <= mv.page_count)
                 """)
                 .param("sourceReferenceId", sourceReferenceId)

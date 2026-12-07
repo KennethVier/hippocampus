@@ -45,6 +45,6 @@ public final class ProcessingDispatcher {
 
         handler.handle(job);
         ProcessingJobType nextStage = ProcessingStageSequence.nextStage(jobType);
-        return new ProcessingStageResult(jobType, handlers.containsKey(nextStage) ? nextStage : null);
+        return new ProcessingStageResult(jobType, nextStage != null && handlers.containsKey(nextStage) ? nextStage : null);
     }
 }

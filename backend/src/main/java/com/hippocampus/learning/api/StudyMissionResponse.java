@@ -47,6 +47,8 @@ public record StudyMissionResponse(
                 return null;
             }
             return switch (content) {
+                case GetStudyMissionUseCase.UnavailableVisual value -> value;
+                case GetStudyMissionUseCase.VisualContent value -> value;
                 case GetStudyMissionUseCase.ExplanationContent value -> value;
                 case GetStudyMissionUseCase.RetrievalContent value -> value;
                 case GetStudyMissionUseCase.ConnectionContent value -> value;

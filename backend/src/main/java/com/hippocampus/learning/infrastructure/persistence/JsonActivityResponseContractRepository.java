@@ -98,14 +98,14 @@ public class JsonActivityResponseContractRepository implements ActivityResponseC
                     expectedAnswer,
                     optionalText(root, "correctOption"),
                     firstNonBlank(optionalText(root, "explanation"), expectedAnswer),
-                    optionIds(root)));
+                    optionIds(root, "VISUAL_IDENTIFICATION_V1".equals(artifact.promptId()) && "1".equals(artifact.promptVersion()))));
         } catch (JacksonException invalidPayload) {
             return Optional.empty();
         }
     }
 
-    private static List<String> optionIds(JsonNode root) {
-        if (!"MCQ".equals(optionalText(root, "activityType")) || !root.path("options").isArray()) {
+    private static List<String> optionIds(JsonNode root, boolean visual) {
+        if ((!visual && !"MCQ".equals(optionalText(root, "activityType"))) || !root.path("options").isArray()) {
             return List.of();
         }
         List<String> ids = new ArrayList<>();

@@ -32,6 +32,9 @@ public class LearningObjectiveEntity {
     @Column(name = "display_name")
     private String displayName;
 
+    @Column(name = "visual_identification_required", nullable = false)
+    private boolean visualIdentificationRequired;
+
     @Column(name = "priority")
     private Integer priority;
 
@@ -56,11 +59,12 @@ public class LearningObjectiveEntity {
         conceptKey = objective.conceptKey();
         displayName = objective.displayName();
         priority = objective.priority();
+        visualIdentificationRequired = objective.visualIdentificationRequired();
         status = objective.status();
     }
 
     LearningObjective toDomain() {
-        return new LearningObjective(id, objectiveText, conceptKey, displayName, priority, status, createdAt);
+        return new LearningObjective(id, objectiveText, conceptKey, displayName, priority, status, createdAt, visualIdentificationRequired);
     }
 
     public UUID getId() { return id; }

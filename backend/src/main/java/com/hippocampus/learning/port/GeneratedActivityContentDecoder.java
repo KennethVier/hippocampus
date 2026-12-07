@@ -1,5 +1,7 @@
 package com.hippocampus.learning.port;
 
+import java.util.UUID;
+
 import java.util.List;
 
 import com.hippocampus.learning.domain.LearningActivityType;
@@ -14,7 +16,10 @@ public interface GeneratedActivityContentDecoder {
             String promptVersion,
             String contentPayload);
 
-    sealed interface DecodedContent permits Explanation, Retrieval, Connection, Application {}
+    sealed interface DecodedContent permits Explanation, Retrieval, Connection, Application, Visual {}
+
+    record Visual(UUID sourceReferenceId, String question, List<Option> options,
+            List<String> limitations) implements DecodedContent {}
 
     record Explanation(
             String concept,

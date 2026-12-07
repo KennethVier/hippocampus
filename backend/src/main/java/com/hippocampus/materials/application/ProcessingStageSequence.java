@@ -13,12 +13,12 @@ final class ProcessingStageSequence {
     private ProcessingStageSequence() {}
 
     static boolean supports(ProcessingJobType jobType) {
-        return jobType != null && SUPPORTED_STAGES.contains(jobType);
+        return jobType == ProcessingJobType.ACTIVATE || (jobType != null && SUPPORTED_STAGES.contains(jobType));
     }
 
     static ProcessingJobType nextStage(ProcessingJobType jobType) {
         ProcessingJobType nextStage = NEXT_STAGES.get(jobType);
-        if (nextStage == null) {
+        if (nextStage == null && jobType != ProcessingJobType.ACTIVATE) {
             throw new UnsupportedProcessingStageException(jobType);
         }
         return nextStage;
@@ -33,6 +33,7 @@ final class ProcessingStageSequence {
         stages.put(ProcessingJobType.NORMALIZE, ProcessingJobType.CHUNK);
         stages.put(ProcessingJobType.CHUNK, ProcessingJobType.EMBED);
         stages.put(ProcessingJobType.EMBED, ProcessingJobType.INDEX);
+        stages.put(ProcessingJobType.INDEX, ProcessingJobType.ACTIVATE);
         return Map.copyOf(stages);
     }
 }

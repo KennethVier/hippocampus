@@ -1,27 +1,15 @@
 package com.hippocampus.rag.application;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-
+import com.hippocampus.materials.port.ReadVerifiedFigure;
 import com.hippocampus.materials.domain.VisualInterpretationStatus;
 import com.hippocampus.materials.port.BinaryObjectStore;
-import com.hippocampus.materials.port.BinaryObjectStoreException;
 import com.hippocampus.rag.domain.EvidencePackage;
 import com.hippocampus.rag.domain.EvidenceReferenceKind;
 import com.hippocampus.rag.domain.EvidenceSourceReference;
@@ -34,7 +22,6 @@ import com.hippocampus.rag.port.EvidenceImageRepository.LinkedImage;
 /** Resolves one visual from owned, scoped evidence and reads its private binary. */
 public final class LoadEvidenceImage {
     static final int MAX_BYTES = 5_000_000;
-    private static final int MAX_DIMENSION = 4096;
 
     private final BuildRetrievalScope retrievalScopes;
     private final EvidenceImageRepository images;
@@ -98,18 +85,9 @@ public final class LoadEvidenceImage {
         VisualInterpretationStatus interpretationStatus =
                 matches.stream().anyMatch(match -> match.interpretationStatus() == VisualInterpretationStatus.LIMITED)
                         ? VisualInterpretationStatus.LIMITED : retrievedStatus;
-        BoundedImageOutput output = new BoundedImageOutput();
-        try {
-            storage.get(stored.storageKey(), output);
-        } catch (BinaryObjectStoreException failure) {
-            throw unavailable();
-        }
-        byte[] bytes = output.toByteArray();
-        if (!stored.contentHash().equals(sha256(bytes))) {
-            throw unavailable();
-        }
+        var binary = ReadVerifiedFigure.read(storage, stored.storageKey(), stored.contentHash());
         return new Image(scope, source, matches.stream().map(LinkedImage::chunkId)
-                .collect(Collectors.toUnmodifiableSet()), interpretationStatus, requireFormat(bytes), bytes);
+                .collect(Collectors.toUnmodifiableSet()), interpretationStatus, "image/png".equals(binary.mediaType()) ? Format.PNG : Format.JPEG, binary.bytes());
     }
 
     private static RetrievalScope intersect(RetrievalScope retrieved, RetrievalScope current) {
@@ -130,43 +108,6 @@ public final class LoadEvidenceImage {
             }
         }
         return new RetrievalScope(retrieved.userId(), retrieved.topicId(), retrieved.groundingMode(), targets);
-    }
-
-    private static String sha256(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException failure) {
-            throw new IllegalStateException("SHA-256 is required by the Java platform", failure);
-        }
-    }
-
-    private static Format requireFormat(byte[] bytes) {
-        try (MemoryCacheImageInputStream input =
-                     new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
-            if (!readers.hasNext()) {
-                throw unavailable();
-            }
-            ImageReader reader = readers.next();
-            try {
-                Format format = switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
-                    case "png" -> Format.PNG;
-                    case "jpeg" -> Format.JPEG;
-                    default -> throw unavailable();
-                };
-                reader.setInput(input, true, true);
-                int width = reader.getWidth(0);
-                int height = reader.getHeight(0);
-                if (width < 1 || height < 1 || width > MAX_DIMENSION || height > MAX_DIMENSION) {
-                    throw unavailable();
-                }
-                return format;
-            } finally {
-                reader.dispose();
-            }
-        } catch (IOException failure) {
-            throw unavailable();
-        }
     }
 
     private static IllegalArgumentException unavailable() {
@@ -213,25 +154,5 @@ public final class LoadEvidenceImage {
         public VisualInterpretationStatus interpretationStatus() { return interpretationStatus; }
         public Format format() { return format; }
         public byte[] bytes() { return bytes.clone(); }
-    }
-
-    private static final class BoundedImageOutput extends ByteArrayOutputStream {
-        @Override
-        public synchronized void write(int value) {
-            requireCapacity(1);
-            super.write(value);
-        }
-
-        @Override
-        public synchronized void write(byte[] bytes, int offset, int length) {
-            requireCapacity(length);
-            super.write(bytes, offset, length);
-        }
-
-        private void requireCapacity(int additional) {
-            if (additional > MAX_BYTES - count) {
-                throw unavailable();
-            }
-        }
     }
 }

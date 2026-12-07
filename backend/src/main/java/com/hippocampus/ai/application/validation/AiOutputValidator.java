@@ -1,5 +1,8 @@
 package com.hippocampus.ai.application.validation;
 
+import com.hippocampus.ai.domain.VisualIdentificationInput;
+import com.hippocampus.ai.domain.VisualIdentificationResult;
+
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -54,6 +57,11 @@ public final class AiOutputValidator {
         Objects.requireNonNull(outputContract, "outputContract must not be null");
 
         Object decoded = decode(providerResult.rawContent(), outputContract, promptId);
+        if (decoded instanceof VisualIdentificationResult visual
+                && (!(taskContext instanceof VisualIdentificationInput input)
+                        || !visual.matches(input))) {
+            throw new AiSchemaValidationException(outputContract, AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION);
+        }
         validateBusinessRules(decoded, outputContract);
         validateRequestedQuestionContract(decoded, outputContract, taskContext);
         return new ValidatedAiResult<>(normalize(decoded, outputContract, taskContext));
@@ -83,7 +91,8 @@ public final class AiOutputValidator {
         }
         Class<?> resultType = switch (outputContract) {
             case EXPLANATION -> ExplanationResult.class;
-            case QUESTION_GENERATION -> QuestionGenerationResult.class;
+            case QUESTION_GENERATION -> promptId == PromptId.VISUAL_IDENTIFICATION_V1
+                    ? VisualIdentificationResult.class : QuestionGenerationResult.class;
             case RESPONSE_EVALUATION -> ResponseEvaluationV4Result.class;
             case CONCEPT_CONNECTION -> promptId == PromptId.CONCEPT_CONNECTION_V1
                     ? ConceptConnectionResult.class

@@ -101,10 +101,11 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
                 query,
                 intendedVisualConcept(request),
                 visualIntent));
-        Set<UUID> sourceReferenceIds = materializeSourceReferences.execute(evidencePackage).stream()
+        var references = materializeSourceReferences.execute(evidencePackage);
+        Set<UUID> sourceReferenceIds = references.stream()
                 .map(SourceReference::sourceReferenceId)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        return new Evidence(sourceReferenceIds, new RagActivityEvidencePayload(evidencePackage));
+        return new Evidence(sourceReferenceIds, new RagActivityEvidencePayload(evidencePackage, frozenScope, references));
     }
 
     private List<HybridCandidate> retrieveCandidates(RetrievalScope scope, String query) {
@@ -191,6 +192,9 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
     private static String retrievalQuery(Request request) {
         String objective = request.objective().objectiveText();
         String conceptKey = request.action().conceptKey();
+        if (request.objective().visualIdentificationRequired()) {
+            return request.objective().identificationTarget().orElseThrow();
+        }
         if (conceptKey == null || conceptKey.isBlank() || objective.contains(conceptKey)) {
             return objective;
         }
@@ -200,6 +204,9 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
     private static String intendedVisualConcept(Request request) {
         var objective = request.objective();
         String conceptKey = request.action().conceptKey();
+        if (request.objective().visualIdentificationRequired()) {
+            return request.objective().identificationTarget().orElseThrow();
+        }
         if (conceptKey == null || conceptKey.equals(objective.objectiveText())) {
             conceptKey = objective.conceptKey();
         }

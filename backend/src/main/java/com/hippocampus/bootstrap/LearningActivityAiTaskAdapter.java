@@ -1,7 +1,15 @@
 package com.hippocampus.bootstrap;
 
+import java.util.ArrayList;
+
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletionException;
+
+import com.hippocampus.ai.application.routing.ProviderRouteUnavailableException;
 import java.util.Objects;
 
 import tools.jackson.core.JacksonException;
@@ -11,6 +19,9 @@ import com.hippocampus.ai.application.prompt.PromptId;
 import com.hippocampus.ai.application.request.AiRequestPriority;
 import com.hippocampus.ai.application.validation.AiSchemaValidationException;
 import com.hippocampus.ai.domain.ActivityType;
+import com.hippocampus.ai.domain.VisualIdentificationInput;
+import com.hippocampus.ai.domain.VisualIdentificationResult;
+import com.hippocampus.rag.application.LoadEvidenceImage;
 import com.hippocampus.ai.domain.ApplicationDifficulty;
 import com.hippocampus.ai.domain.ApplicationLevel;
 import com.hippocampus.ai.domain.AiOutputContract;
@@ -47,6 +58,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
     private final AiExecutionOrchestrator orchestrator;
     private final AiTaskExecutionPolicy executionPolicy;
     private final ObjectMapper objectMapper;
+    private final LoadEvidenceImage images;
     private final boolean deterministicPilot;
 
     public LearningActivityAiTaskAdapter(
@@ -61,6 +73,12 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
             AiTaskExecutionPolicy executionPolicy,
             ObjectMapper objectMapper,
             boolean deterministicPilot) {
+        this(orchestrator, executionPolicy, objectMapper, deterministicPilot, null);
+    }
+
+    LearningActivityAiTaskAdapter(AiExecutionOrchestrator orchestrator, AiTaskExecutionPolicy executionPolicy,
+            ObjectMapper objectMapper, boolean deterministicPilot, LoadEvidenceImage images) {
+        this.images = images;
         this.deterministicPilot = deterministicPilot;
         this.orchestrator = Objects.requireNonNull(orchestrator, "orchestrator must not be null");
         this.executionPolicy = Objects.requireNonNull(
@@ -72,6 +90,16 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
     public ValidatedContent execute(Request request) {
         Objects.requireNonNull(request, "request must not be null");
         EvidencePackage evidencePackage = evidencePackage(request.evidence());
+        if (request.constraints().visualRequired()) {
+            try {
+                return identify(request, (RagActivityEvidencePayload) request.evidence().payload());
+            } catch (CompletionException exception) {
+                if (exception.getCause() instanceof Error error) throw error;
+                throw new VisualUnavailable(exception.getCause());
+            } catch (ProviderRouteUnavailableException | AiSchemaValidationException | IllegalArgumentException exception) {
+                throw new VisualUnavailable(exception);
+            }
+        }
         AiTaskRequest<?> aiRequest = aiRequest(request, evidencePackage);
         AiTaskExecutionOptions executionOptions = executionPolicy.optionsFor(aiRequest.taskType());
         ValidatedAiResult<?> validated = orchestrator.execute(
@@ -91,6 +119,13 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                     throw new AiSchemaValidationException(
                             AiOutputContract.EXPLANATION,
                             AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION);
+                }
+                if (request.visualAlternative()) {
+                    var limitations = new ArrayList<>(explanation.limitations());
+                    limitations.add("A reliable figure for this objective is unavailable. This activity reviews the concept in text.");
+                    explanation = new ExplanationResult(explanation.concept(), explanation.explanation(),
+                            explanation.keyPoints(), explanation.prerequisitesUsed(), explanation.sourceReferences(),
+                            explanation.supplementalKnowledgeUsed(), limitations);
                 }
                 yield content(
                         "EXPLANATION", AiTaskType.EXPLANATION, explanation.explanation(),
@@ -133,6 +168,40 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
             default -> throw new IllegalArgumentException(
                     "unsupported AI result for learning activity materialization");
         };
+    }
+
+    private ValidatedContent identify(Request request, RagActivityEvidencePayload payload) {
+        if (!deterministicPilot || images == null || request.actionType() != LearningActionType.RETRIEVE
+                || request.constraints().retrievalActivityType() != RetrievalActivityType.IDENTIFICATION) {
+            throw new IllegalArgumentException("Unsupported visual learning task");
+        }
+        var evidence = payload.evidencePackage();
+        var visual = evidence.visuals().stream().filter(candidate -> "SUPPORTED".equals(candidate.interpretationStatus()))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("No reliable figure for this objective"));
+        var image = images.execute(payload.scope(), evidence, visual.visualId());
+        var reference = payload.references().stream().filter(source -> visual.visualId().equals(source.visualAssetId()))
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing authorized figure reference"));
+        var input = new VisualIdentificationInput(request.objective(), request.targetDisplayName(),
+                map(request.difficulty()), visual.visualId(), reference.sourceReferenceId());
+        var task = new AiTaskRequest<>(AiTaskType.QUESTION_GENERATION, PromptId.VISUAL_IDENTIFICATION_V1.name(),
+                learnerContext(request), input, evidence, evidence.groundingMode(), AiOutputContract.QUESTION_GENERATION);
+        var options = executionPolicy.optionsFor(task.taskType());
+        var validated = orchestrator.executeWithSourceImage(task, priority(task.taskType()), options.tokenBudget(),
+                options.routingCandidates(), options.routingPreference(), image).join();
+        if (!(validated.result() instanceof VisualIdentificationResult result) || !result.matches(input)
+                || !result.sourceReferences().stream().allMatch(id -> image.linkedChunkIds().contains(UUID.fromString(id)))) {
+            throw new AiSchemaValidationException(task.outputContract(), AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION);
+        }
+        var cited = new LinkedHashSet<UUID>();
+        cited.add(reference.sourceReferenceId());
+        for (var chunkId : result.sourceReferences()) {
+            var chunk = UUID.fromString(chunkId);
+            var source = payload.references().stream().filter(candidate -> chunk.equals(candidate.chunkId()))
+                    .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing authorized chunk reference"));
+            cited.add(source.sourceReferenceId());
+        }
+        return content("QUESTION", task.taskType(), result.question(), result, request.groundingMode(),
+                validated.executionMetadata(), true, false, cited);
     }
 
     private AiTaskRequest<?> aiRequest(Request request, EvidencePackage evidencePackage) {
@@ -251,6 +320,13 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
             ValidatedAiResult.ExecutionMetadata metadata,
             boolean reusable,
             boolean supplementalKnowledgeUsed) {
+        return content(artifactType, taskType, contentText, payload, groundingMode, metadata, reusable,
+                supplementalKnowledgeUsed, Set.of());
+    }
+
+    private ValidatedContent content(String artifactType, AiTaskType taskType, String contentText, Object payload,
+            StudyMissionGroundingMode groundingMode, ValidatedAiResult.ExecutionMetadata metadata, boolean reusable,
+            boolean supplementalKnowledgeUsed, Set<UUID> references) {
         return new ValidatedContent(
                 artifactType,
                 taskType.name(),
@@ -264,7 +340,7 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                 metadata.model(),
                 metadata.modelVersion(),
                 ValidationStatus.VALIDATED,
-                reusable);
+                reusable, references);
     }
 
     private String serialize(Object value) {

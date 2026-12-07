@@ -67,7 +67,7 @@ class MaterialReadinessTests {
         UUID active=UUID.fromString("11111111-1111-1111-1111-111111111111");
         UUID candidate=UUID.fromString("22222222-2222-2222-2222-222222222222");
         for (String status : new String[]{"READY","PARTIALLY_READY"}) {
-            assertThat(parent(State.PROCESSING,"READY",active,candidate,status)).isEqualTo("PROCESSING");
+            assertThat(parent(State.PROCESSING,"READY",active,candidate,status)).isEqualTo(status);
             for (State state : State.values()) assertThat(parent(state,"DELETED",active,candidate,status)).isEqualTo("DELETED");
         }
     }

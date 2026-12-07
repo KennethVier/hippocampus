@@ -1,5 +1,7 @@
 package com.hippocampus.ai.application.prompt;
 
+import com.hippocampus.ai.domain.VisualIdentificationInput;
+
 import com.hippocampus.ai.domain.AiTaskRequest;
 import com.hippocampus.ai.domain.AiTaskType;
 import com.hippocampus.ai.domain.ConceptConnectionInput;
@@ -132,6 +134,14 @@ public final class PromptContextBuilder {
         if (taskTemplate.content().contains("{groundingMode}")) {
             variables.put("groundingMode", request.groundingMode().name());
         }
+        if (request.taskContext() instanceof VisualIdentificationInput input) {
+            variables.put("learningObjective", jsonString(input.learningObjective()));
+            variables.put("targetConcept", jsonString(input.targetConcept()));
+            variables.put("difficulty", input.difficulty().name());
+            variables.put("visualId", input.visualId().toString());
+            variables.put("sourceReferenceId", input.sourceReferenceId().toString());
+            return new BuildState(Map.copyOf(variables), List.of(), 0, 0, 0);
+        }
         switch (request.taskType()) {
             case EXPLANATION -> addExplanationVariables(variables, (ExplanationInput) request.taskContext());
             case QUESTION_GENERATION -> addQuestionVariables(
@@ -158,6 +168,11 @@ public final class PromptContextBuilder {
             String taskTemplate,
             PromptTokenBudget budget) {
         List<EvidenceChunk> deduplicated = deduplicateSources(request.evidencePackage().chunks());
+        if (request.taskContext() instanceof VisualIdentificationInput input) {
+            var visual = request.evidencePackage().visuals().stream()
+                    .filter(candidate -> candidate.visualId().equals(input.visualId())).findFirst().orElseThrow();
+            deduplicated = deduplicated.stream().filter(chunk -> visual.linkedChunkIds().contains(chunk.chunkId())).toList();
+        }
         BuildState current = state;
         for (EvidenceChunk chunk : deduplicated) {
             List<PromptContext.IncludedSource> selected = new ArrayList<>(current.includedSources());
@@ -237,8 +252,8 @@ public final class PromptContextBuilder {
             PromptTokenBudget budget) {
         List<String> history;
         String variable;
-        if (request.taskType() == AiTaskType.QUESTION_GENERATION) {
-            history = ((QuestionGenerationInput) request.taskContext()).recentQuestionIntents();
+        if (request.taskContext() instanceof QuestionGenerationInput question) {
+            history = question.recentQuestionIntents();
             variable = "recentQuestionIntents";
         } else if (request.taskType() == AiTaskType.CONCEPT_CONNECTION) {
             history = ((ConceptConnectionInput) request.taskContext()).knownConnections();

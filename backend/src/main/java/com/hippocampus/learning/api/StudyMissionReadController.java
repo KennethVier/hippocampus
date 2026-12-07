@@ -1,5 +1,9 @@
 package com.hippocampus.learning.api;
 
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -17,6 +21,14 @@ public class StudyMissionReadController {
 
     public StudyMissionReadController(GetStudyMissionUseCase query) {
         this.query = query;
+    }
+
+    @GetMapping("/api/study-missions/{missionId}/activities/{activityId}/figures/{referenceId}")
+    ResponseEntity<byte[]> figure(@PathVariable UUID missionId,
+            @PathVariable UUID activityId, @PathVariable UUID referenceId) {
+        var image = query.image(missionId, activityId, referenceId);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(image.mediaType())).body(image.bytes());
     }
 
     @GetMapping("/api/study-missions/{missionId}")

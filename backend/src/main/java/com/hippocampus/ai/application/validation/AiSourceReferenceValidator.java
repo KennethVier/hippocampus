@@ -1,5 +1,7 @@
 package com.hippocampus.ai.application.validation;
 
+import com.hippocampus.ai.domain.VisualIdentificationResult;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,7 +37,7 @@ public class AiSourceReferenceValidator {
         this.sourceReferences = Objects.requireNonNull(sourceReferences, "sourceReferences must not be null");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional // Source resolution takes a PostgreSQL share lock while verifying provenance.
     public <T> ValidatedAiResult<T> validate(
             UUID authenticatedUserId,
             ValidatedAiResult<T> result,
@@ -46,6 +48,9 @@ public class AiSourceReferenceValidator {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(promptContext, "promptContext must not be null");
 
+        if (result.result() instanceof VisualIdentificationResult identification) {
+            requireAuthorizedVisual(authenticatedUserId, request, identification);
+        }
         List<String> returnedReferences = extractSourceReferences(result.result());
         if (returnedReferences.isEmpty()) {
             return result;
@@ -85,9 +90,30 @@ public class AiSourceReferenceValidator {
         return result;
     }
 
+    private void requireAuthorizedVisual(UUID owner, AiTaskRequest<?> request, VisualIdentificationResult result) {
+        var source = sourceReferences.resolveAuthorized(owner, result.sourceReferenceId())
+                .orElseThrow(() -> new AiGroundingValidationException(
+                        AiGroundingValidationException.Reason.AUTHORIZATION_NOT_CONFIRMED));
+        var visual = request.evidencePackage().visuals().stream()
+                .filter(candidate -> result.visualId().equals(candidate.visualId())
+                        && result.visualId().equals(source.visualAssetId())
+                        && candidate.materialId().equals(source.materialId())
+                        && candidate.materialVersionId().equals(source.materialVersionId())
+                        && Objects.equals(candidate.documentNodeId(), source.documentNodeId())
+                        && Objects.equals(candidate.pageNumber(), source.pageNumber())
+                        && "SUPPORTED".equals(candidate.interpretationStatus()))
+                .findFirst().orElseThrow(() -> new AiGroundingValidationException(
+                        AiGroundingValidationException.Reason.AUTHORIZATION_NOT_CONFIRMED));
+        if (!result.sourceReferences().stream().map(AiSourceReferenceValidator::parseCanonicalUuid)
+                .allMatch(visual.linkedChunkIds()::contains)) {
+            fail(AiGroundingValidationException.Reason.REFERENCE_NOT_IN_PROMPT);
+        }
+    }
+
     private static List<String> extractSourceReferences(Object result) {
         return switch (result) {
             case ExplanationResult value -> value.sourceReferences();
+            case VisualIdentificationResult value -> value.sourceReferences();
             case QuestionGenerationResult value -> value.sourceReferences();
             case ResponseEvaluationResult value -> value.sourceReferences();
             case ConceptConnectionResult value -> value.sourceReferences();

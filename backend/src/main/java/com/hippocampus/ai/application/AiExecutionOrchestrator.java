@@ -1,5 +1,8 @@
 package com.hippocampus.ai.application;
 
+import com.hippocampus.ai.domain.VisualIdentificationInput;
+import com.hippocampus.materials.domain.VisualInterpretationStatus;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -133,6 +136,12 @@ public final class AiExecutionOrchestrator {
         UUID authenticatedUserId = currentUser.authenticatedUser().userId();
         PromptContext originalPrompt;
         ProviderRoute route;
+        if (request.taskContext() instanceof VisualIdentificationInput input
+                && sourceImage.filter(image -> image.source().visualId().equals(input.visualId())
+                        && image.interpretationStatus() == VisualInterpretationStatus.SUPPORTED)
+                    .isEmpty()) {
+            throw new IllegalArgumentException("Identification requires the supported original figure");
+        }
         if (sourceImage.isPresent()) {
             Image image = sourceImage.orElseThrow();
             if (!image.scope().userId().equals(authenticatedUserId)

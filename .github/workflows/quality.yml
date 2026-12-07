@@ -618,3 +618,65 @@ jobs:
               ):
                   raise SystemExit(f"{name} did not pass every required test")
           PY
+
+  phase9-gate:
+    name: phase9-gate
+    if: ${{ always() }}
+    needs: [phase8-gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Require the private MVP acceptance gate
+        env:
+          PHASE8_RESULT: ${{ needs.phase8-gate.result }}
+        run: test "$PHASE8_RESULT" = success
+
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Java
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '25.0.4'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.16.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify visual contracts, PostgreSQL, Chromium and fresh upload activation
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -Dsurefire.failIfNoSpecifiedTests=true \
+            -Dtest=Phase9VisualContractTests,Phase9VisualPostgresIntegrationTests,Phase9VisualBrowserGate,Phase9FreshUploadGate test
+          python3 - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          for suite, count in [
+              ("ai.application.validation.Phase9VisualContractTests", 19),
+              ("learning.api.Phase9VisualPostgresIntegrationTests", 5),
+              ("learning.api.Phase9VisualBrowserGate", 1),
+              ("learning.api.Phase9FreshUploadGate", 1),
+          ]:
+              path = Path("target/surefire-reports") / f"TEST-com.hippocampus.{suite}.xml"
+              result = ET.parse(path).getroot()
+              if int(result.attrib["tests"]) != count or any(
+                  int(result.attrib[key]) for key in ("errors", "failures", "skipped")
+              ):
+                  raise SystemExit(f"{suite} did not pass every required test")
+          PYTHON

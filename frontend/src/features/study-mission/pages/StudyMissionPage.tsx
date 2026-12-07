@@ -36,8 +36,8 @@ export function StudyMissionPage() {
             <div><dt>Status</dt><dd>{displayLabel(current.status)}</dd></div>
           </dl>
           <MissionTimer availableTimeMinutes={current.availableTimeMinutes} status={current.status} />
-          {current.status === 'ACTIVE' ? <Button disabled={studyMission.isPausing || studyMission.conflictStale} onClick={studyMission.pause} variant="secondary">{studyMission.isPausing ? 'Pausing…' : 'Pause'}</Button> : null}
-          {current.status === 'PAUSED' ? <Button disabled={studyMission.isResuming || studyMission.conflictStale} onClick={studyMission.resume}>{studyMission.isResuming ? 'Resuming…' : 'Resume'}</Button> : null}
+          {current.status === 'ACTIVE' ? <Button disabled={studyMission.isPausing || studyMission.isResuming || studyMission.conflictStale} onClick={studyMission.pause} variant="secondary">{studyMission.isPausing ? 'Pausing…' : 'Pause'}</Button> : null}
+          {current.status === 'PAUSED' ? <Button disabled={studyMission.isPausing || studyMission.isResuming || studyMission.conflictStale} onClick={studyMission.resume}>{studyMission.isResuming ? 'Resuming…' : 'Resume'}</Button> : null}
         </div>
       </header>
 
@@ -56,6 +56,9 @@ export function StudyMissionPage() {
           <p className="mission-eyebrow">Current learning activity</p>
           <h2 id="mission-empty-heading">No activity is available right now</h2>
           <p>This mission has no current activity to present.</p>
+          {current.status === 'ACTIVE' && !current.reviewMission &&
+            <Button disabled={studyMission.isPreparing} onClick={() => studyMission.prepare()}>Prepare activity</Button>}
+          {studyMission.interactionError && <p role="alert">{studyMission.interactionError}</p>}
         </section>
       ) : (
         <div className="mission-learning-layout">

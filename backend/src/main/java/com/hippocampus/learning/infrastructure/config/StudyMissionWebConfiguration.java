@@ -1,5 +1,9 @@
 package com.hippocampus.learning.infrastructure.config;
 
+import com.hippocampus.learning.api.StudyMissionStartController;
+import com.hippocampus.learning.application.MaterializeLearningActivityUseCase;
+import com.hippocampus.learning.application.StartStudyMissionUseCase;
+
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,6 +24,15 @@ import com.hippocampus.learning.application.StartReviewUseCase;
 @AutoConfiguration(after = StudyMissionApplicationConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class StudyMissionWebConfiguration {
+
+    @Bean
+    @ConditionalOnBean(MaterializeLearningActivityUseCase.class)
+    @ConditionalOnMissingBean(StudyMissionStartController.class)
+    StudyMissionStartController startMissionEndpoint(
+            StartStudyMissionUseCase start,
+            MaterializeLearningActivityUseCase materialize) {
+        return new StudyMissionStartController(start, materialize);
+    }
 
     @Bean
     @ConditionalOnBean(StartReviewUseCase.class)

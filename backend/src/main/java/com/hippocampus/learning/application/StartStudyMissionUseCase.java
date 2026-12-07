@@ -110,6 +110,10 @@ public class StartStudyMissionUseCase {
                 ? "topic:" + topic.id()
                 : "subtopic:" + subtopic.id();
         String displayName = subtopic == null ? topic.name() : subtopic.name();
+        if (command.visualIdentificationRequired()) {
+            displayName = command.identificationTarget();
+            conceptKey = LearningObjective.visualConceptKey(displayName);
+        }
         return create(ownerId, command, conceptKey, displayName, sourceResolution, null);
     }
 
@@ -130,6 +134,29 @@ public class StartStudyMissionUseCase {
         var command = new Command(target.topicId(), target.subtopicId(), "Review " + label, REVIEW_MINUTES,
                 StudyMissionGroundingMode.STRICT_SOURCE, List.of());
         return create(ownerId, command, conceptKey, label, sources, review.id());
+    }
+
+    @Transactional
+    public UUID createMission(UUID topicId, UUID subtopicId, String objective, int minutes, String mode,
+            List<SelectedSourceScope> scopes, boolean visualIdentificationRequired, String identificationTarget) {
+        StudyMissionGroundingMode groundingMode;
+        try {
+            groundingMode = StudyMissionGroundingMode.valueOf(mode);
+        } catch (IllegalArgumentException invalidMode) {
+            throw new StartStudyMissionValidationException("Unsupported grounding mode");
+        }
+        return execute(new Command(topicId, subtopicId, objective, minutes, groundingMode, scopes,
+                visualIdentificationRequired, identificationTarget)).mission().id();
+    }
+
+    public void prepareOpening(UUID missionId, MaterializeLearningActivityUseCase materialize) {
+        var mission = missions.findOwnedById(missionId, currentUser.authenticatedUser().userId())
+                .filter(candidate -> candidate.reviewRecordId() == null && candidate.status() == StudyMissionStatus.ACTIVE)
+                .orElseThrow(StartStudyMissionUseCase::sourceNotFound);
+        if (mission.currentActivityId() != null) return;
+        var resolution = sourceCatalog.resolveFrozen(mission).orElseThrow(StartStudyMissionUseCase::sourceNotFound);
+        materialize.executeOpening(new MaterializeLearningActivityUseCase.Command(mission.id(),
+                firstAction(mission, sourceCapability(resolution.sources()))));
     }
 
     NextLearningAction initialReviewAction(StudyMission mission) {
@@ -160,7 +187,7 @@ public class StartStudyMissionUseCase {
                 displayName,
                 1,
                 LearningObjectiveStatus.ACTIVE,
-                now);
+                now, command.visualIdentificationRequired());
         List<MissionMaterial> frozenMaterials = sourceResolution.sources().stream()
                 .map(source -> new MissionMaterial(
                         UUID.randomUUID(),
@@ -203,7 +230,8 @@ public class StartStudyMissionUseCase {
                 MissionLifecycleState.ACTIVE, mission.learningState(),
                 new LearningEvidenceSnapshot(Map.of(), learningState.historicalFor(mission, objective)),
                 sourceCapability, new LearningTimeContext(mission.availableTimeMinutes(), mission.availableTimeMinutes(), 0),
-                List.of(), mission.reviewRecordId() == null && learningState.connectionRelevantAtStart(), constraints));
+                List.of(), mission.reviewRecordId() == null && learningState.connectionRelevantAtStart(), constraints, null,
+                objective.visualIdentificationRequired()));
     }
 
     private Subtopic resolveSubtopic(UUID subtopicId, UUID topicId, UUID ownerId) {
@@ -216,7 +244,7 @@ public class StartStudyMissionUseCase {
                 .orElseThrow(SubtopicFailures::notFound);
     }
 
-    private static SourceCapability sourceCapability(
+    static SourceCapability sourceCapability(
             List<StudyMissionSourceCatalog.ResolvedSource> sources) {
         if (sources.isEmpty()) {
             return new SourceCapability(SourceReadiness.INSUFFICIENT, false, false, false);
@@ -270,7 +298,12 @@ public class StartStudyMissionUseCase {
             String learningObjectiveText,
             int availableTimeMinutes,
             StudyMissionGroundingMode groundingMode,
-            List<SelectedSourceScope> sourceScopes) {
+            List<SelectedSourceScope> sourceScopes, boolean visualIdentificationRequired, String identificationTarget) {
+
+        public Command(UUID topicId, UUID subtopicId, String learningObjectiveText, int availableTimeMinutes,
+                StudyMissionGroundingMode groundingMode, List<SelectedSourceScope> sourceScopes) {
+            this(topicId, subtopicId, learningObjectiveText, availableTimeMinutes, groundingMode, sourceScopes, false, null);
+        }
 
         public Command {
             if (topicId == null) {
@@ -284,6 +317,20 @@ public class StartStudyMissionUseCase {
             }
             if (groundingMode == null) {
                 throw invalid("groundingMode must not be null");
+            }
+            if (visualIdentificationRequired) {
+                if (identificationTarget == null || identificationTarget.length() > 160
+                        || !identificationTarget.strip().matches("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '’()/-]*")) {
+                    throw invalid("Specify the structure to identify as a single anatomical label");
+                }
+                identificationTarget = java.text.Normalizer.normalize(identificationTarget.strip(),
+                        java.text.Normalizer.Form.NFC).replaceAll(" +", " ");
+            } else if (identificationTarget != null) {
+                throw invalid("An identification target requires a visual identification objective");
+            }
+            if (visualIdentificationRequired && (groundingMode == StudyMissionGroundingMode.GENERAL_KNOWLEDGE
+                    || sourceScopes == null || sourceScopes.isEmpty())) {
+                throw invalid("A visual identification objective requires selected source material");
             }
             if (sourceScopes == null) {
                 throw invalid("sourceScopes must not be null");

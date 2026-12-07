@@ -20,7 +20,8 @@ public final class JdbcMaterialReadinessRepository implements MaterialReadinessR
                 FROM processing_jobs pj JOIN material_versions mv ON mv.id=pj.material_version_id
                 JOIN materials m ON m.id=mv.material_id
                 WHERE pj.id=:job AND pj.user_id=m.user_id
-                  AND pj.job_type IN ('MATERIAL_VALIDATE','MATERIAL_EXTRACT','STRUCTURE_DETECT','VISUAL_EXTRACT','NORMALIZE','CHUNK')
+                  AND (mv.indexed_processing_version IS NULL OR mv.indexed_processing_version=pj.processing_version)
+                  AND pj.job_type IN ('MATERIAL_VALIDATE','MATERIAL_EXTRACT','STRUCTURE_DETECT','VISUAL_EXTRACT','NORMALIZE','CHUNK','EMBED','INDEX','ACTIVATE')
                 FOR UPDATE OF mv
                 """).param("job", jobId).query((r, n) -> new Context(r.getObject("version_id", UUID.class),
                         r.getObject("material_id", UUID.class), r.getString("processing_version"))).optional();
@@ -41,9 +42,11 @@ public final class JdbcMaterialReadinessRepository implements MaterialReadinessR
                 .query((r,n) -> new Parent(r.getObject("active_version_id", UUID.class), r.getString("active_status"), r.getBoolean("latest"))).single();
         var stages = jdbc.sql("""
                 SELECT count(*) AS total, count(DISTINCT job_type) AS types,
-                       count(*) FILTER (WHERE status='COMPLETED') AS completed,
-                       count(*) FILTER (WHERE status='FAILED') AS failed
-                FROM processing_jobs WHERE material_version_id=:version AND processing_version=:processing
+                       count(*) FILTER (WHERE j.status='COMPLETED') AS completed,
+                       count(*) FILTER (WHERE j.status='FAILED') AS failed
+                FROM processing_jobs j JOIN material_versions v ON v.id=j.material_version_id
+                JOIN materials m ON m.id=v.material_id AND m.user_id=j.user_id
+                WHERE material_version_id=:version AND processing_version=:processing
                   AND job_type IN ('MATERIAL_VALIDATE','MATERIAL_EXTRACT','STRUCTURE_DETECT','VISUAL_EXTRACT','NORMALIZE','CHUNK')
                 """).param("version", c.versionId()).param("processing", c.processingVersion())
                 .query((r,n) -> new Stages(r.getLong("total"), r.getLong("types"), r.getLong("completed"), r.getLong("failed"))).single();
@@ -71,7 +74,24 @@ public final class JdbcMaterialReadinessRepository implements MaterialReadinessR
         return Optional.of(new Snapshot(c.materialId(), c.versionId(), parent, parentFacts.activeVersionId(),
                 parentFacts.activeStatus(), parentFacts.latest(),
                 new MaterialReadiness.Facts(stages.total()>0, stages.failed()>0,
-                    completed, valid, usable, limited, MaterialReadiness.IndexPrerequisite.ABSENT)));
+                    completed, valid, usable, limited, indexPrerequisite(c))));
+    }
+
+    private MaterialReadiness.IndexPrerequisite indexPrerequisite(Context context) {
+        return jdbc.sql("""
+                SELECT CASE
+                  WHEN bool_or(j.status='FAILED') THEN 'FAILED'
+                  WHEN count(DISTINCT j.job_type) FILTER (WHERE j.status='COMPLETED')=3 AND EXISTS (
+                      SELECT 1 FROM material_versions mv JOIN index_generations g ON g.id=mv.indexed_generation_id
+                      WHERE mv.id=:version AND mv.activated_at IS NOT NULL AND g.status='ACTIVE'
+                        AND g.activated_at IS NOT NULL) THEN 'SATISFIED'
+                  WHEN bool_or(j.status='RETRY') THEN 'RETRY'
+                  WHEN count(*)>0 THEN 'PENDING' ELSE 'ABSENT' END
+                FROM processing_jobs j JOIN material_versions v ON v.id=j.material_version_id
+                JOIN materials m ON m.id=v.material_id AND m.user_id=j.user_id
+                WHERE v.id=:version AND j.processing_version=:processing AND j.job_type IN ('EMBED','INDEX','ACTIVATE')
+                """).param("version", context.versionId()).param("processing", context.processingVersion())
+                .query((r,n) -> MaterialReadiness.IndexPrerequisite.valueOf(r.getString(1))).single();
     }
 
     private boolean provenanceValid(UUID version) {

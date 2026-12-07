@@ -63,7 +63,7 @@ public final class UnderstandRetrievePolicy {
         }
 
         LearningDifficulty difficulty = state.evidence()
-                        .isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.STRONG)
+                        .isAtLeast(state.retrievalDimension(), EvidenceStrength.STRONG)
                 ? LearningDifficulty.INTERMEDIATE
                 : LearningDifficulty.FOUNDATIONAL;
         return PolicyActions.action(

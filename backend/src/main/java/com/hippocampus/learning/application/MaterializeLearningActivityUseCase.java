@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.learning.domain.LearningActionType;
 import com.hippocampus.learning.domain.LearningActivity;
+import com.hippocampus.learning.domain.LearningRationaleCodes;
 import com.hippocampus.learning.domain.LearningActivityType;
 import com.hippocampus.learning.domain.LearningObjective;
 import com.hippocampus.learning.domain.LearningPolicyConfiguration;
@@ -51,21 +52,25 @@ public class MaterializeLearningActivityUseCase {
     }
 
     public Result execute(Command command) {
-        return execute(command, false);
+        return execute(command, false, false);
     }
 
     Result executeInitialReviewActivity(Command command) {
-        return execute(command, true);
+        return execute(command, true, true);
     }
 
-    private Result execute(Command command, boolean initialReviewActivity) {
+    Result executeOpening(Command command) {
+        return execute(command, true, false);
+    }
+
+    private Result execute(Command command, boolean opening, boolean review) {
         Objects.requireNonNull(command, "command must not be null");
         UUID userId = currentUser.authenticatedUser().userId();
         StudyMission mission = missions.findOwnedById(command.missionId(), userId)
                 .orElseThrow(MaterializeLearningActivityUseCase::missionNotFound);
-        if (initialReviewActivity && (mission.reviewRecordId() == null || !mission.activities().isEmpty())) {
+        if (opening && ((mission.reviewRecordId() != null) != review || !mission.activities().isEmpty())) {
             throw failure(ActivityMaterializationException.Reason.STALE_MISSION,
-                    "The initial review activity is no longer needed.");
+                    "The opening activity is no longer needed.");
         }
         if (command.expectedCurrentActivityId() != null
                 && !Objects.equals(command.expectedCurrentActivityId(), mission.currentActivityId())) {
@@ -78,13 +83,33 @@ public class MaterializeLearningActivityUseCase {
                 .findFirst()
                 .orElseThrow(() -> failure(ActivityMaterializationException.Reason.OBJECTIVE_NOT_IN_MISSION,
                         "The learning objective does not belong to this mission."));
+        if (objective.visualIdentificationRequired() && objective.identificationTarget().isEmpty()) {
+            throw failure(ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE,
+                    "This objective needs an explicit identification target.");
+        }
+        if (isVisualFallback(objective, command.action()) && mission.activities().stream()
+                .anyMatch(prior -> objective.id().equals(prior.learningObjectiveId())
+                        && prior.representedActionType() == LearningActionType.UNDERSTAND && !prior.sourceRequired())) {
+            throw failure(ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE,
+                    "The text alternative has been shown. Visual identification requires an available source figure.");
+        }
+        if (command.action().actionType() == LearningActionType.COMMUNICATE_LIMITATION && objective.visualIdentificationRequired()) {
+            throw failure(ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE,
+                    "This objective needs a reliably interpretable source figure. Choose another source or resume when one is available.");
+        }
         verifyMaterializable(command.action().actionType());
 
         int maxSequence = mission.activities().stream()
                 .mapToInt(LearningActivity::sequenceNumber).max().orElse(0);
         var snapshot = new PersistMaterializedActivity.Snapshot(
                 mission.updatedAt(), mission.currentActivityId(), mission.activities().size(), maxSequence);
-        Materialization materialization = materialize(mission, objective, command.action());
+        Materialization materialization;
+        try {
+            materialization = materialize(mission, objective, command.action());
+        } catch (ActivityAiTaskPort.VisualUnavailable failure) {
+            throw failure(ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE,
+                    "A validated identification question is unavailable for this figure.");
+        }
         Instant now = clock.instant();
         LearningActivity activity = new LearningActivity(
                 UUID.randomUUID(), objective.id(), materialization.activityType(),
@@ -126,14 +151,15 @@ public class MaterializeLearningActivityUseCase {
         if (evidence.sourceReferenceIds().isEmpty()
                 && (action.constraints().sourceRequirement() == SourceRequirement.REQUIRED
                         || action.constraints().visualRequired())) {
-            throw failure(ActivityMaterializationException.Reason.INVALID_SOURCE_REFERENCES,
-                    "Required source evidence is empty.");
+            throw failure(objective.visualIdentificationRequired() && action.constraints().visualRequired()
+                    ? ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE
+                    : ActivityMaterializationException.Reason.INVALID_SOURCE_REFERENCES, "Required source evidence is empty.");
         }
         ActivityAiTaskPort.ValidatedContent content = aiTaskPort.execute(new ActivityAiTaskPort.Request(
                 objective.objectiveText(), displayName(objective, action), action.actionType(),
                 action.difficulty(), mission.groundingMode(), evidence,
-                recentQuestionIntents(mission, objective),
-                action.constraints()));
+                recentQuestionIntents(mission, objective), action.constraints(),
+                isVisualFallback(objective, action)));
         if (content.validationStatus() != ActivityAiTaskPort.ValidationStatus.VALIDATED) {
             throw failure(ActivityMaterializationException.Reason.INVALID_AI_CONTENT,
                     "Generated activity content was not validated.");
@@ -142,13 +168,28 @@ public class MaterializeLearningActivityUseCase {
             throw failure(ActivityMaterializationException.Reason.INVALID_AI_CONTENT,
                     "Generated activity content has an incompatible grounding mode.");
         }
+        var cited = content.citedSourceReferences();
+        if (!evidence.sourceReferenceIds().containsAll(cited)) {
+            throw failure(ActivityMaterializationException.Reason.INVALID_SOURCE_REFERENCES,
+                    "Generated content cites a source outside the retrieved evidence.");
+        }
         return new Materialization(
                 activityType, action.difficulty(), action.actionType(),
                 action.constraints().questionIntent(), action.constraints().templateSignature(),
-                null, evidence.sourceReferenceIds(), content);
+                null, cited.isEmpty() ? evidence.sourceReferenceIds() : cited, content);
+    }
+
+    private static boolean isVisualFallback(LearningObjective objective, NextLearningAction action) {
+        return objective.visualIdentificationRequired() && action.actionType() == LearningActionType.UNDERSTAND
+                && (LearningRationaleCodes.VISUAL_UNAVAILABLE.equals(action.rationaleCode())
+                    || LearningRationaleCodes.VISUAL_UNRELIABLE.equals(action.rationaleCode())
+                    || LearningRationaleCodes.SOURCE_UNAVAILABLE.equals(action.rationaleCode()));
     }
 
     private static String displayName(LearningObjective objective, NextLearningAction action) {
+        if (objective.visualIdentificationRequired()) {
+            return objective.identificationTarget().orElseThrow();
+        }
         if (objective.displayName() != null && !objective.displayName().isBlank()) {
             return objective.displayName();
         }

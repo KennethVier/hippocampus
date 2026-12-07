@@ -78,6 +78,12 @@ public final class LearningEngine {
                         || timeSafe.actionType() == LearningActionType.COMPLETE)) {
             return action(state, LearningActionType.PAUSE, null, TIME_LIMIT, false);
         }
+        if (state.visualIdentificationRequired() && timeSafe.actionType() == LearningActionType.RETRIEVE) {
+            var identification = new NextLearningAction(timeSafe.actionType(), timeSafe.learningObjectiveId(),
+                    timeSafe.conceptKey(), timeSafe.difficulty(), timeSafe.rationaleCode(), true,
+                    timeSafe.constraints().forVisualIdentification());
+            timeSafe = sourceCapabilityPolicy.adjust(state, identification);
+        }
         return antiRepetitionPolicy.adjust(state, timeSafe);
     }
 
@@ -89,7 +95,7 @@ public final class LearningEngine {
         };
         return decide(new LearningState(state.missionId(), state.learningObjectiveId(), state.conceptKey(),
                 state.missionState(), next, state.evidence(), state.sourceCapability(), state.timeContext(),
-                state.recentActivityHistory(), state.connectionRelevant(), state.actionConstraints(), state.reviewAssessment()));
+                state.recentActivityHistory(), state.connectionRelevant(), state.actionConstraints(), state.reviewAssessment(), state.visualIdentificationRequired()));
     }
 
     public NextLearningAction handleFailure(
@@ -125,7 +131,7 @@ public final class LearningEngine {
 
     private NextLearningAction progressionAction(LearningState state, boolean closingReview) {
         if (!closingReview && (!state.evidence().isAtLeast(EvidenceDimension.UNDERSTANDING, EvidenceStrength.DEVELOPING)
-                || !state.evidence().isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING))) {
+                || !state.evidence().isAtLeast(state.retrievalDimension(), EvidenceStrength.DEVELOPING))) {
             return understandRetrievePolicy.select(state);
         }
         if (!closingReview && (state.reviewAssessment() == EvidenceDimension.UNDERSTANDING

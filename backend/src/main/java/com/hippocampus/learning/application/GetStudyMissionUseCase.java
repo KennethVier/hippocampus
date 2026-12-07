@@ -1,5 +1,7 @@
 package com.hippocampus.learning.application;
 
+import com.hippocampus.learning.port.MissionFigureRepository;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -9,6 +11,7 @@ import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.hippocampus.identity.port.CurrentUser;
+import com.hippocampus.learning.domain.LearningActionType;
 import com.hippocampus.learning.domain.LearningActivity;
 import com.hippocampus.learning.domain.LearningActivityType;
 import com.hippocampus.learning.domain.StudyMission;
@@ -29,6 +32,7 @@ public class GetStudyMissionUseCase {
             "SUPPLEMENTAL_GENERATED",
             "GENERAL_GENERATED");
 
+    private final MissionFigureRepository figures;
     private final CurrentUser currentUser;
     private final StudyMissionRepository missions;
     private final GeneratedArtifactRepository artifacts;
@@ -41,12 +45,29 @@ public class GetStudyMissionUseCase {
             GeneratedArtifactRepository artifacts,
             GeneratedActivityContentDecoder contentDecoder,
             StudyMissionSourcePresentationRepository sourcePresentations) {
+        this(currentUser, missions, artifacts, contentDecoder, sourcePresentations, null);
+    }
+
+    public GetStudyMissionUseCase(CurrentUser currentUser, StudyMissionRepository missions,
+            GeneratedArtifactRepository artifacts, GeneratedActivityContentDecoder contentDecoder,
+            StudyMissionSourcePresentationRepository sourcePresentations,
+            MissionFigureRepository figures) {
+        this.figures = figures;
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
         this.artifacts = Objects.requireNonNull(artifacts, "artifacts must not be null");
         this.contentDecoder = Objects.requireNonNull(contentDecoder, "contentDecoder must not be null");
         this.sourcePresentations = Objects.requireNonNull(
                 sourcePresentations, "sourcePresentations must not be null");
+    }
+
+    public record Image(String mediaType, byte[] bytes) {}
+
+    public Image image(UUID mission, UUID activity, UUID reference) {
+        if (figures == null) throw notFound();
+        return figures.read(currentUser.authenticatedUser().userId(), mission, activity, reference)
+                .map(binary -> new Image(binary.mediaType(), binary.bytes()))
+                .orElseThrow(GetStudyMissionUseCase::notFound);
     }
 
     @Transactional(readOnly = true)
@@ -72,9 +93,14 @@ public class GetStudyMissionUseCase {
                 .findFirst()
                 .orElseThrow(GetStudyMissionUseCase::notFound);
 
-        List<SourcePresentation> sources = sourcePresentations.resolveAuthorized(
-                        ownerId, mission.materials(), activity.sourceReferenceIds())
-                .orElseThrow(GetStudyMissionUseCase::notFound)
+        var authorizedSources = sourcePresentations.resolveAuthorized(
+                ownerId, mission.materials(), activity.sourceReferenceIds());
+        boolean identification = activity.activityType() == LearningActivityType.VISUAL
+                && activity.representedActionType() == LearningActionType.RETRIEVE;
+        if (identification && authorizedSources.isEmpty()) {
+            return unavailableVisual(activity);
+        }
+        List<SourcePresentation> sources = authorizedSources.orElseThrow(GetStudyMissionUseCase::notFound)
                 .stream()
                 .map(source -> new SourcePresentation(
                         source.sourceReferenceId(), source.materialTitle(),
@@ -97,7 +123,7 @@ public class GetStudyMissionUseCase {
             throw notFound();
         }
 
-        if (activity.activityType() == LearningActivityType.VISUAL) {
+        if (activity.activityType() == LearningActivityType.VISUAL && !"VISUAL_IDENTIFICATION_V1".equals(artifact.promptId())) {
             return new CurrentActivity(
                     activity.id(), discriminator(activity.activityType()), activity.status(),
                     activity.difficulty() == null ? null : activity.difficulty().name(),
@@ -113,6 +139,18 @@ public class GetStudyMissionUseCase {
         } catch (IllegalArgumentException invalidStoredArtifact) {
             throw notFound();
         }
+        if (decoded instanceof GeneratedActivityContentDecoder.Visual visual) {
+            var figure = figures == null ? null : figures.findVerified(ownerId, mission.id(), activity.id()).orElse(null);
+            if (figure == null || !figure.sourceReferenceId().equals(visual.sourceReferenceId())) {
+                return unavailableVisual(activity);
+            }
+            var content = new VisualContent(figure.sourceReferenceId(), visual.question(),
+                    visual.options().stream().map(option -> new Option(option.id(), option.text())).toList(),
+                    "COMPLETED".equals(activity.status()) ? figure.caption() : null, visual.limitations());
+            var citation = new SourcePresentation(figure.sourceReferenceId(), figure.materialTitle(), figure.page(), null);
+            return new CurrentActivity(activity.id(), "VISUAL", activity.status(), activity.difficulty().name(),
+                    artifact.classification(), content, List.of(citation));
+        }
         return new CurrentActivity(
                 activity.id(), decoded instanceof GeneratedActivityContentDecoder.Retrieval
                         ? "RETRIEVAL" : discriminator(activity.activityType()), activity.status(),
@@ -120,8 +158,16 @@ public class GetStudyMissionUseCase {
                 artifact.classification(), content(decoded), sources);
     }
 
+    private static CurrentActivity unavailableVisual(LearningActivity activity) {
+        return new CurrentActivity(activity.id(), "VISUAL", activity.status(),
+                activity.difficulty() == null ? null : activity.difficulty().name(), null,
+                new UnavailableVisual("The original figure is unavailable. Identification requires access to that figure."),
+                List.of());
+    }
+
     private static Content content(GeneratedActivityContentDecoder.DecodedContent decoded) {
         return switch (decoded) {
+            case GeneratedActivityContentDecoder.Visual ignored -> throw new IllegalStateException("Figure provenance required");
             case GeneratedActivityContentDecoder.Explanation value -> new ExplanationContent(
                     value.concept(), value.explanation(), value.keyPoints(), value.limitations());
             case GeneratedActivityContentDecoder.Retrieval value -> new RetrievalContent(
@@ -175,7 +221,12 @@ public class GetStudyMissionUseCase {
             List<SourcePresentation> sources) {}
 
     public sealed interface Content permits
-            ExplanationContent, RetrievalContent, ConnectionContent, ApplicationContent {}
+            ExplanationContent, RetrievalContent, ConnectionContent, ApplicationContent, VisualContent, UnavailableVisual {}
+
+    public record UnavailableVisual(String limitation) implements Content {}
+
+    public record VisualContent(UUID sourceReferenceId, String question, List<Option> options,
+            String caption, List<String> limitations) implements Content {}
 
     public record ExplanationContent(
             String concept,

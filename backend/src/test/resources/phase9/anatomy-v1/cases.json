@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "origin": "Original synthetic diagrams. No patient data.",
+  "source": "source-atlas.pdf",
+  "target": "Tricuspid valve",
+  "figures": [
+    {
+      "figure": "tricuspid",
+      "page": 1,
+      "caption": "Figure 1. Tricuspid valve, atrial view.",
+      "relationship": "The three leaflets meet near the centre of the right atrioventricular opening.",
+      "leaflets": 3,
+      "pixelHash": "1bb2b8934772aed93a99729224def8fa5ee446e506ba6e3bbbebd879353f3177",
+      "expectedForTricuspidObjective": "IDENTIFY"
+    },
+    {
+      "figure": "mitral",
+      "page": 2,
+      "caption": "Figure 2. Mitral valve, atrial view.",
+      "relationship": "Two leaflets close the left atrioventricular opening.",
+      "leaflets": 2,
+      "pixelHash": "a0715fc102e7bb01b7d7d5e6b65c3da63a23bcdc32ea7daa9063a77f4b9688f5",
+      "expectedForTricuspidObjective": "WRONG_STRUCTURE"
+    },
+    {
+      "figure": "tooth",
+      "page": 3,
+      "caption": "Figure 3. Incisor.",
+      "relationship": "The root anchors the incisor in its socket.",
+      "leaflets": null,
+      "pixelHash": "7721d631d6ffe537e2094713318c53d00cbc896bf367c70108b5d5c9ec9c334f",
+      "expectedForTricuspidObjective": "UNRELATED"
+    },
+    {
+      "figure": "uncaptioned",
+      "page": 4,
+      "caption": "Schematic without a figure caption.",
+      "relationship": "Inspect the unlabeled figure.",
+      "leaflets": 3,
+      "pixelHash": "1bb2b8934772aed93a99729224def8fa5ee446e506ba6e3bbbebd879353f3177",
+      "expectedForTricuspidObjective": "NO_TARGET_CONTEXT"
+    },
+    {
+      "figure": "degraded",
+      "page": 5,
+      "caption": "Figure 5. Valve, degraded image.",
+      "relationship": "Leaflet boundaries cannot be distinguished.",
+      "leaflets": 3,
+      "pixelHash": "7e26ede285f0320ed138a03fef2a77b24d60d68a7d590805933968f17d719650",
+      "expectedForTricuspidObjective": "UNSUPPORTED"
+    }
+  ],
+  "negativeContracts": {
+    "fabricatedReference": "reject",
+    "fabricatedTarget": "reject",
+    "missingQualification": "no provider invocation"
+  }
+}

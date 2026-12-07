@@ -74,6 +74,8 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("26");
         assertSuccessfulFlywayVersion("27");
         assertSuccessfulFlywayVersion("28");
+        assertSuccessfulFlywayVersion("29");
+        assertSuccessfulFlywayVersion("30");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
@@ -130,6 +132,8 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("26");
         assertSuccessfulFlywayVersion("27");
         assertSuccessfulFlywayVersion("28");
+        assertSuccessfulFlywayVersion("29");
+        assertSuccessfulFlywayVersion("30");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
@@ -308,6 +312,8 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
             assertThat(context.isActive()).isTrue();
         }
         assertSuccessfulFlywayVersion("28");
+        assertSuccessfulFlywayVersion("29");
+        assertSuccessfulFlywayVersion("30");
         assertNoFailedFlywayMigration();
         try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
             var after = new ArrayList<String>();
@@ -1842,6 +1848,8 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
                 Map.entry("processing_progress", "numeric:YES"),
                 Map.entry("extraction_method", "character varying:YES"),
                 Map.entry("extraction_quality", "character varying:YES"),
+                Map.entry("indexed_generation_id", "uuid:YES"),
+                Map.entry("indexed_processing_version", "character varying:YES"),
                 Map.entry("activated_at", "timestamp with time zone:YES"),
                 Map.entry("created_at", "timestamp with time zone:NO")));
         assertNumericPrecision("material_versions", "processing_progress", 5, 2);
@@ -2065,6 +2073,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
             var constraints = new ArrayList<String>();
             while (result.next()) constraints.add(result.getString("conname"));
             assertThat(constraints).containsExactly(
+                    "chk_material_version_index_binding",
                     "chk_material_versions_file_size",
                     "chk_material_versions_page_count",
                     "chk_material_versions_version_number");

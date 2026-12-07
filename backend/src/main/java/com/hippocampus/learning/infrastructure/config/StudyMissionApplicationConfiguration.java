@@ -1,5 +1,7 @@
 package com.hippocampus.learning.infrastructure.config;
 
+import com.hippocampus.learning.port.MissionFigureRepository;
+
 import java.time.Clock;
 import java.util.EnumMap;
 
@@ -96,9 +98,9 @@ public class StudyMissionApplicationConfiguration {
             @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
             boolean deterministicPilot,
             ObjectProvider<ReviewRepository> reviews,
-            ObjectProvider<LearningEvidenceReader> evidence) {
+            ObjectProvider<LearningEvidenceReader> evidence, StudyMissionSourceCatalog sources) {
         return new StudyMissionLearningStateAssembler(deterministicPilot, reviews.getIfAvailable(),
-                evidence.getIfAvailable());
+                evidence.getIfAvailable(), sources);
     }
 
     @Bean
@@ -136,8 +138,8 @@ public class StudyMissionApplicationConfiguration {
     PersistMaterializedActivity persistMaterializedActivity(
             StudyMissionRepository missions,
             GeneratedArtifactRepository artifacts,
-            ActivitySourceReferenceAuthorization sourceAuthorization) {
-        return new PersistMaterializedActivity(missions, artifacts, sourceAuthorization);
+            ActivitySourceReferenceAuthorization sourceAuthorization, ObjectProvider<MissionFigureRepository> figures) {
+        return new PersistMaterializedActivity(missions, artifacts, sourceAuthorization, figures.getIfAvailable());
     }
 
     @Bean
@@ -175,8 +177,8 @@ public class StudyMissionApplicationConfiguration {
             StudentAttemptRepository attempts,
             EvidenceEventRepository evidenceEvents,
             LearningEvidenceRepository learningEvidence,
-            EvidenceProjector evidenceProjector) {
-        return new PersistActivityResponse(missions, attempts, evidenceEvents, learningEvidence, evidenceProjector);
+            EvidenceProjector evidenceProjector, ObjectProvider<MissionFigureRepository> figures) {
+        return new PersistActivityResponse(missions, attempts, evidenceEvents, learningEvidence, evidenceProjector, figures.getIfAvailable());
     }
 
     @Bean
@@ -202,10 +204,10 @@ public class StudyMissionApplicationConfiguration {
             LearningEngine learningEngine,
             StudyMissionLearningStateAssembler learningStateAssembler,
             PersistActivityResponse persistence,
-            Clock studyMissionClock) {
+            Clock studyMissionClock, ObjectProvider<MissionFigureRepository> figures) {
         return new SubmitActivityResponseUseCase(
                 currentUser, missions, attempts, contracts, deterministicPilot ? null : responseEvaluation.getIfAvailable(),
-                learningEngine, learningStateAssembler, persistence, studyMissionClock, deterministicPilot);
+                learningEngine, learningStateAssembler, persistence, studyMissionClock, deterministicPilot, figures.getIfAvailable());
     }
 
     @Bean
@@ -254,8 +256,9 @@ public class StudyMissionApplicationConfiguration {
             StudyMissionRepository missions,
             GeneratedArtifactRepository artifacts,
             GeneratedActivityContentDecoder contentDecoder,
-            StudyMissionSourcePresentationRepository sourcePresentations) {
+            StudyMissionSourcePresentationRepository sourcePresentations,
+            ObjectProvider<MissionFigureRepository> figures) {
         return new GetStudyMissionUseCase(
-                currentUser, missions, artifacts, contentDecoder, sourcePresentations);
+                currentUser, missions, artifacts, contentDecoder, sourcePresentations, figures.getIfAvailable());
     }
 }

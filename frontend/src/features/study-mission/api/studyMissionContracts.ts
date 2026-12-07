@@ -68,7 +68,13 @@ export const applicationActivitySchema = activityBaseSchema.extend({
 
 export const visualActivitySchema = activityBaseSchema.extend({
   type: z.literal('VISUAL'),
-  content: z.null(),
+  content: z.union([z.strictObject({ limitation: nonEmpty }), z.strictObject({
+    sourceReferenceId: z.uuid(),
+    question: nonEmpty,
+    options: z.array(z.strictObject({ id: nonEmpty, text: nonEmpty })).min(2).max(6),
+    caption: nonEmpty.nullable(),
+    limitations: limitationsSchema,
+  })]).nullable(),
 })
 
 export const feedbackActivitySchema = activityBaseSchema.extend({

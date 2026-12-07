@@ -29,21 +29,13 @@ public class JdbcStudyMissionSourceCatalog implements StudyMissionSourceCatalog 
                          AND (CAST(:documentNodeId AS UUID) IS NULL
                               OR c.document_node_id = CAST(:documentNodeId AS UUID))
                    ) AS grounded_text_available,
-                   EXISTS (
-                       SELECT 1
-                       FROM visual_assets va
-                       WHERE va.material_version_id = mv.id
-                         AND (CAST(:documentNodeId AS UUID) IS NULL
-                              OR va.document_node_id = CAST(:documentNodeId AS UUID))
-                   ) AS visual_available,
-                   EXISTS (
-                       SELECT 1
-                       FROM visual_assets va
-                       WHERE va.material_version_id = mv.id
-                         AND va.interpretation_status = 'SUPPORTED'
-                         AND (CAST(:documentNodeId AS UUID) IS NULL
-                              OR va.document_node_id = CAST(:documentNodeId AS UUID))
-                   ) AS visual_reliable
+                   (SELECT CASE WHEN bool_or(va.interpretation_status = 'SUPPORTED') THEN 'SUPPORTED'
+                                WHEN bool_or(va.interpretation_status = 'LIMITED') THEN 'LIMITED'
+                                WHEN bool_or(va.interpretation_status = 'UNASSESSED') THEN 'UNASSESSED'
+                                ELSE 'UNAVAILABLE' END
+                    FROM visual_assets va
+                    WHERE va.material_version_id = mv.id AND (CAST(:documentNodeId AS UUID) IS NULL
+                        OR va.document_node_id = CAST(:documentNodeId AS UUID))) AS visual_capability
             FROM materials m
             JOIN material_versions mv
               ON mv.id = m.active_version_id
@@ -141,8 +133,7 @@ public class JdbcStudyMissionSourceCatalog implements StudyMissionSourceCatalog 
                         selection.documentNodeId(),
                         SourceReadiness.valueOf(result.getString("source_readiness")),
                         result.getBoolean("grounded_text_available"),
-                        result.getBoolean("visual_available"),
-                        result.getBoolean("visual_reliable")))
+                        VisualCapability.valueOf(result.getString("visual_capability"))))
                 .optional();
     }
 }

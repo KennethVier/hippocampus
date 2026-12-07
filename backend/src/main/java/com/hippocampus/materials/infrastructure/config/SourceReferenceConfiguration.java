@@ -1,5 +1,9 @@
 package com.hippocampus.materials.infrastructure.config;
 
+import com.hippocampus.learning.port.MissionFigureRepository;
+import com.hippocampus.materials.infrastructure.persistence.JdbcMissionFigureRepository;
+import com.hippocampus.materials.port.BinaryObjectStore;
+
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.jdbc.autoconfigure.JdbcClientAutoConfiguration;
@@ -32,6 +36,13 @@ public class SourceReferenceConfiguration {
     @Bean
     ResolveSourceReference resolveSourceReference(CurrentUser currentUser, SourceReferenceRepository references) {
         return new ResolveSourceReference(currentUser, references);
+    }
+
+    @Bean
+    @ConditionalOnBean(BinaryObjectStore.class)
+    MissionFigureRepository missionFigures(JdbcClient jdbc,
+            BinaryObjectStore storage) {
+        return new JdbcMissionFigureRepository(jdbc, storage);
     }
 
     @Bean

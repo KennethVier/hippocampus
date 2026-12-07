@@ -1,5 +1,8 @@
 package com.hippocampus.learning.application;
 
+import com.hippocampus.learning.domain.LearningActivityType;
+import com.hippocampus.learning.port.StudyMissionSourceCatalog;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,6 +41,7 @@ import com.hippocampus.review.port.ReviewRepository;
 public class StudyMissionLearningStateAssembler {
 
     private final boolean deterministicPilot;
+    private final StudyMissionSourceCatalog sources;
     private final ReviewRepository reviews;
     private final LearningEvidenceReader priorEvidence;
 
@@ -55,6 +59,12 @@ public class StudyMissionLearningStateAssembler {
 
     public StudyMissionLearningStateAssembler(
             boolean deterministicPilot, ReviewRepository reviews, LearningEvidenceReader priorEvidence) {
+        this(deterministicPilot, reviews, priorEvidence, null);
+    }
+
+    public StudyMissionLearningStateAssembler(boolean deterministicPilot, ReviewRepository reviews,
+            LearningEvidenceReader priorEvidence, StudyMissionSourceCatalog sources) {
+        this.sources = sources;
         this.deterministicPilot = deterministicPilot;
         this.reviews = reviews;
         this.priorEvidence = priorEvidence;
@@ -77,7 +87,8 @@ public class StudyMissionLearningStateAssembler {
                 case UNDERSTANDING -> EvidenceDimension.UNDERSTANDING;
                 case CONNECTION -> EvidenceDimension.CONNECTION;
                 case APPLICATION -> EvidenceDimension.APPLICATION;
-                case REVIEW_RETENTION, VISUAL_IDENTIFICATION -> null;
+                case VISUAL_IDENTIFICATION -> EvidenceDimension.VISUAL_IDENTIFICATION;
+                case REVIEW_RETENTION -> null;
             };
             if (dimension != null) {
                 strengths.put(dimension, switch (projection.state()) {
@@ -172,7 +183,7 @@ public class StudyMissionLearningStateAssembler {
                 mission.id(), currentObjective.id(), conceptKey(currentObjective), MissionLifecycleState.ACTIVE,
                 mission.learningState(), new LearningEvidenceSnapshot(evidence, historicalFor(mission, currentObjective)),
                 sourceCapability(mission), new LearningTimeContext(available, remaining, age),
-                recent, deterministicPilot || assessment == EvidenceDimension.CONNECTION, constraints, assessment);
+                recent, deterministicPilot || assessment == EvidenceDimension.CONNECTION, constraints, assessment, currentObjective.visualIdentificationRequired());
     }
 
     private EvidenceDimension reviewAssessment(StudyMission mission) {
@@ -222,7 +233,9 @@ public class StudyMissionLearningStateAssembler {
             LearningObjective activityObjective,
             LearningActivity activity,
             RecordedAttemptOutcome outcome) {
-        EvidenceDimension dimension = dimensionFor(activity.representedActionType());
+        EvidenceDimension dimension = activity.activityType() == LearningActivityType.VISUAL
+                && activity.representedActionType() == LearningActionType.RETRIEVE
+                ? EvidenceDimension.VISUAL_IDENTIFICATION : dimensionFor(activity.representedActionType());
         if (activityObjective.id().equals(currentObjective.id()) && dimension != null) {
             EvidenceStrength strength = strengthFor(outcome);
             evidence.merge(dimension, strength, (left, right) -> left.compareTo(right) >= 0 ? left : right);
@@ -256,7 +269,11 @@ public class StudyMissionLearningStateAssembler {
         };
     }
 
-    private static SourceCapability sourceCapability(StudyMission mission) {
+    private SourceCapability sourceCapability(StudyMission mission) {
+        if (sources != null) {
+            return sources.resolveFrozen(mission).map(result -> StartStudyMissionUseCase.sourceCapability(result.sources()))
+                    .orElseGet(() -> StartStudyMissionUseCase.sourceCapability(List.of()));
+        }
         boolean available = !mission.materials().isEmpty();
         return new SourceCapability(
                 available ? SourceReadiness.READY : SourceReadiness.INSUFFICIENT,

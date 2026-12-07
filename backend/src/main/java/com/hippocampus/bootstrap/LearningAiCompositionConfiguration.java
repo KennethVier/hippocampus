@@ -1,5 +1,7 @@
 package com.hippocampus.bootstrap;
 
+import com.hippocampus.rag.application.LoadEvidenceImage;
+
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -79,7 +81,7 @@ public class LearningAiCompositionConfiguration {
             AiTaskExecutionPolicy executionPolicy,
             ObjectMapper objectMapper,
             @org.springframework.beans.factory.annotation.Value("${hippocampus.learning.deterministic-pilot:false}")
-            boolean deterministicPilot) {
-        return new LearningActivityAiTaskAdapter(orchestrator, executionPolicy, objectMapper, deterministicPilot);
+            boolean deterministicPilot, ObjectProvider<LoadEvidenceImage> images) {
+        return new LearningActivityAiTaskAdapter(orchestrator, executionPolicy, objectMapper, deterministicPilot, images.getIfAvailable());
     }
 }
