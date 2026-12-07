@@ -68,6 +68,8 @@ class StudyMissionPersistenceIntegrationTests extends PostgresIntegrationTestSup
                     .toList();
             assertThat(routes).containsExactlyInAnyOrder(
                     "GET /api/study-missions/{missionId}",
+                    "POST /api/study-missions/{missionId}/prepare",
+                    "GET /api/study-missions/{missionId}/activities/{activityId}/figures/{referenceId}",
                     "POST /api/study-missions/{missionId}/activities/{activityId}/responses",
                     "POST /api/study-missions/{missionId}/activities/{activityId}/continue",
                     "POST /api/study-missions/{missionId}/pause",
