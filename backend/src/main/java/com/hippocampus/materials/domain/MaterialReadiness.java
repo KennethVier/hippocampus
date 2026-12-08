@@ -23,15 +23,10 @@ public final class MaterialReadiness {
     public static String parent(State candidate, String currentParent, UUID activeVersionId,
             UUID failedVersionId, String activeVersionStatus) {
         if ("DELETED".equals(currentParent)) return currentParent;
-        if (candidate == State.FAILED) {
-            if (activeVersionId != null && failedVersionId != null
-                    && activeVersionId.equals(failedVersionId)) return "FAILED";
-            if (activeVersionId != null && !activeVersionId.equals(failedVersionId)
-                    && ("READY".equals(activeVersionStatus)
-                            || "PARTIALLY_READY".equals(activeVersionStatus))) {
-                return activeVersionStatus;
-            }
-            return "FAILED";
+        if ((candidate == State.PROCESSING || candidate == State.FAILED || candidate == State.UPLOADED)
+                && activeVersionId != null && !activeVersionId.equals(failedVersionId)
+                && ("READY".equals(activeVersionStatus) || "PARTIALLY_READY".equals(activeVersionStatus))) {
+            return activeVersionStatus;
         }
         return candidate.name();
     }

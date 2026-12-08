@@ -28,7 +28,7 @@ public final class ConnectionPolicy {
                     FOUNDATION_INSUFFICIENT,
                     true));
         }
-        if (!state.evidence().isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING)) {
+        if (!state.evidence().isAtLeast(state.retrievalDimension(), EvidenceStrength.DEVELOPING)) {
             return Optional.of(PolicyActions.action(
                     state,
                     LearningActionType.RETRIEVE,

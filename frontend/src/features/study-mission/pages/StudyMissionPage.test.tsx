@@ -86,6 +86,42 @@ const lifecycle = (status: string) => ({
 })
 
 describe('StudyMissionPage', () => {
+  it('uses the mission response controls for an authorized figure', async () => {
+    const sourceReferenceId = '11111111-1111-4111-8111-111111111111'
+    vi.spyOn(api, 'getStudyMission').mockResolvedValue({
+      ...retrievalMission,
+      currentActivity: {
+        ...retrievalMission.currentActivity, type: 'VISUAL',
+        sources: [{ sourceReferenceId, materialTitle: 'Atlas', pageNumber: 1, displayLabel: null }],
+        content: { sourceReferenceId, question: 'Which valve is shown?', caption: null,
+          options: [{ id: 'A', text: 'Tricuspid valve' }, { id: 'B', text: 'Mitral valve' }],
+          limitations: ['Schematic view'] },
+      },
+    })
+    renderMission()
+    expect(await screen.findByText('Which valve is shown?')).toBeVisible()
+    const image = screen.getByRole('img', { name: /Original source figure/ })
+    expect(image.getAttribute('src')).toContain('/figures/' + sourceReferenceId)
+    expect(image.getAttribute('alt')).not.toMatch(/tricuspid|mitral/i)
+    expect(screen.getByText('Schematic view')).toBeVisible()
+    fireEvent.click(screen.getByRole('radio', { name: 'Mitral valve' }))
+    expect(screen.getByRole('button', { name: 'Submit response' })).toBeEnabled()
+  })
+
+  it('keeps lifecycle controls when a reloaded visual has been revoked', async () => {
+    const limitation = 'The original figure is unavailable. Identification requires access to that figure.'
+    vi.spyOn(api, 'getStudyMission').mockResolvedValue({
+      ...retrievalMission,
+      currentActivity: { ...retrievalMission.currentActivity, type: 'VISUAL', sources: [], content: { limitation } },
+    })
+    renderMission()
+    expect(await screen.findByText(limitation)).toBeVisible()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Submit response' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeEnabled()
+  })
+
   it('shows the loading state', () => {
     vi.spyOn(api, 'getStudyMission').mockReturnValue(new Promise<StudyMission>(() => undefined))
     renderMission()

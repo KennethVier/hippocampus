@@ -73,6 +73,11 @@ public record LearningActionConstraints(
                 applicationActivityLevel);
     }
 
+    public LearningActionConstraints forVisualIdentification() {
+        return new LearningActionConstraints(sourceRequirement, true, supplementalKnowledgeAllowed,
+                questionIntent, templateSignature, repetitionIntent, RetrievalActivityType.IDENTIFICATION, null);
+    }
+
     public LearningActionConstraints withRepetitionIntent(LearningActivityIntent intent) {
         return new LearningActionConstraints(
                 sourceRequirement,

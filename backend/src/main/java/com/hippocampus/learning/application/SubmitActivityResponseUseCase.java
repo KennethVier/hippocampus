@@ -1,5 +1,8 @@
 package com.hippocampus.learning.application;
 
+import com.hippocampus.learning.domain.LearningActivityType;
+import com.hippocampus.learning.port.MissionFigureRepository;
+
 import static com.hippocampus.learning.domain.LearningRationaleCodes.TIME_LIMIT;
 
 import java.time.Clock;
@@ -35,6 +38,7 @@ public class SubmitActivityResponseUseCase {
     private final StudentAttemptRepository attempts;
     private final ActivityResponseContractRepository contracts;
     private final ResponseEvaluationPort responseEvaluation;
+    private final MissionFigureRepository figures;
     private final boolean deterministicPilot;
     private final LearningEngine learningEngine;
     private final StudyMissionLearningStateAssembler learningStateAssembler;
@@ -60,6 +64,16 @@ public class SubmitActivityResponseUseCase {
             ActivityResponseContractRepository contracts, ResponseEvaluationPort responseEvaluation,
             LearningEngine learningEngine, StudyMissionLearningStateAssembler learningStateAssembler,
             PersistActivityResponse persistence, Clock clock, boolean deterministicPilot) {
+        this(currentUser, missions, attempts, contracts, responseEvaluation, learningEngine, learningStateAssembler,
+                persistence, clock, deterministicPilot, null);
+    }
+
+    public SubmitActivityResponseUseCase(CurrentUser currentUser, StudyMissionRepository missions,
+            StudentAttemptRepository attempts, ActivityResponseContractRepository contracts,
+            ResponseEvaluationPort responseEvaluation, LearningEngine learningEngine,
+            StudyMissionLearningStateAssembler learningStateAssembler, PersistActivityResponse persistence,
+            Clock clock, boolean deterministicPilot, MissionFigureRepository figures) {
+        this.figures = figures;
         this.deterministicPilot = deterministicPilot;
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
@@ -79,6 +93,12 @@ public class SubmitActivityResponseUseCase {
         StudyMission mission = missions.findOwnedById(command.missionId(), userId)
                 .orElseThrow(SubmitActivityResponseUseCase::missionNotFound);
         LearningActivity activity = validateCurrentActivity(mission, command.activityId());
+        if (activity.activityType() == LearningActivityType.VISUAL) {
+            if (!deterministicPilot || figures == null || figures.findVerified(userId, mission.id(), activity.id()).isEmpty()) {
+                throw failure(ActivityResponseException.Reason.EVALUATION_CONTRACT_NOT_FOUND,
+                        "The original source figure is unavailable for assessment.");
+            }
+        }
         List<StudentAttempt> currentAttempts = attempts.findOwnedByActivity(activity.id(), userId);
         int maxAttempt = currentAttempts.stream().mapToInt(StudentAttempt::attemptNumber).max().orElse(0);
         var snapshot = new PersistActivityResponse.Snapshot(

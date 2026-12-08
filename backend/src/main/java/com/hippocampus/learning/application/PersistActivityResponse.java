@@ -1,5 +1,7 @@
 package com.hippocampus.learning.application;
 
+import com.hippocampus.learning.port.MissionFigureRepository;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
@@ -35,6 +37,7 @@ public class PersistActivityResponse {
 
     private static final ErrorCode MISSION_NOT_FOUND = new ErrorCode("STUDY_MISSION_NOT_FOUND");
 
+    private final MissionFigureRepository figures;
     private final StudyMissionRepository missions;
     private final StudentAttemptRepository attempts;
     private final EvidenceEventRepository evidenceEvents;
@@ -47,6 +50,13 @@ public class PersistActivityResponse {
             EvidenceEventRepository evidenceEvents,
             LearningEvidenceRepository learningEvidence,
             EvidenceProjector evidenceProjector) {
+        this(missions, attempts, evidenceEvents, learningEvidence, evidenceProjector, null);
+    }
+
+    public PersistActivityResponse(StudyMissionRepository missions, StudentAttemptRepository attempts,
+            EvidenceEventRepository evidenceEvents, LearningEvidenceRepository learningEvidence,
+            EvidenceProjector evidenceProjector, MissionFigureRepository figures) {
+        this.figures = figures;
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
         this.attempts = Objects.requireNonNull(attempts, "attempts must not be null");
         this.evidenceEvents = Objects.requireNonNull(evidenceEvents, "evidenceEvents must not be null");
@@ -61,6 +71,12 @@ public class PersistActivityResponse {
                 .orElseThrow(PersistActivityResponse::missionNotFound);
         LearningActivity current = verifySnapshot(mission, command);
 
+        if (current.activityType() == LearningActivityType.VISUAL
+                && mission.objectives().stream().anyMatch(objective -> objective.id().equals(current.learningObjectiveId())
+                        && objective.visualIdentificationRequired())
+                && (figures == null || !figures.lockAuthorized(command.userId(), mission.id(), current.id()))) {
+            throw stale();
+        }
         var currentAttempts = attempts.findOwnedByActivity(current.id(), command.userId());
         int maxAttempt = currentAttempts.stream()
                 .mapToInt(StudentAttempt::attemptNumber)

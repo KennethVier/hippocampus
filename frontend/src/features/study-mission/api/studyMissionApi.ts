@@ -44,6 +44,10 @@ export async function submitActivityResponse(
   return parseResponse(activitySubmissionSchema, response)
 }
 
+export async function prepareStudyMission(missionId: string): Promise<void> {
+  await apiClient.requestJson(`/api/study-missions/${encodeURIComponent(missionId)}/prepare`, { method: 'POST' })
+}
+
 export async function continueStudyMission(missionId: string, activityId: string): Promise<void> {
   await apiClient.requestJson(
     `/api/study-missions/${encodeURIComponent(missionId)}/activities/${encodeURIComponent(activityId)}/continue`,

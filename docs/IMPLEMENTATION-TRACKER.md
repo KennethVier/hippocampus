@@ -2362,7 +2362,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** AI
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Use image understanding only where evaluation proves capability.
 - **Build:** Add visual task support matrix to ProviderRouter; pass approved source image + bounded context to capable model.
 - **How it works:** Fallback only to provider supporting same multimodal contract.
@@ -2372,13 +2372,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 10,15
 - **Evidence / link:** 141 focused unit and offline provider transport contract tests passed on the corrected implementation. Full backend verification, frontend quality, security, authentication E2E, and Phase 1–6 and Phase 8 gates passed on reviewed implementation head `9e3b2cce77335e34754225df7d084c656a767f25` in [CI run #704](https://github.com/KennethVier/hippocampus/actions/runs/47238787535), following an infrastructure-only Maven HTTP 429 retry. Implementation review approved the corrected scope; scoped security review found no unresolved blockers in the authorization, image integrity, limitation propagation, exact-contract routing and fallback boundaries, with full backend and security CI now passing. [PR #246](https://github.com/KennethVier/hippocampus/pull/246).
-- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Live model/provider qualification remains pending. No live multimodal route is enabled by default; qualification is required before enabling a specific contract. P9-02 records routing/transport validation only, not a live provider evaluation pass. Merge and post-merge verification remain pending.
+- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Live model/provider qualification remains pending. No live multimodal route is enabled by default; qualification is required before enabling a specific contract. P9-02 records routing/transport validation only, not a live provider evaluation pass. PR #246 merged at `4cf21b49c5fb4fa01c72caf6d955c4fdea489eb9`. Post-merge [main CI run #707](https://github.com/KennethVier/hippocampus/actions/runs/47517194908) completed successfully.
 
 ## P9-03 — Implement visual activity task contract
 
 - **Workstream:** AI
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Blocked
 - **Goal:** Generate/assess image-based learning activity.
 - **Build:** Create typed visual-identification/interpretation request/result with source visual reference and expected concept.
 - **How it works:** Original image remains authoritative asset.
@@ -2387,14 +2387,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Activity refers to actual source visual without fabricated labels.
 - **Definition of Done:** Eval pass.
 - **Authority:** Documents 07,12
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** VisualIdentificationInput/Result and VISUAL_IDENTIFICATION_V1 use the qualified P9-02 source-image route. The 19 offline contract tests accept two valid outputs and reject 17 invalid variants, including explicit answer cues in stems, limitations and options. Historical question contracts retain their snapshots.
+- **Notes / blockers:** The semantic evaluation required for this task has no live qualification evidence. Offline fixtures exercise the contract only.
 
 ## P9-04 — Build medical image viewer
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Make source visuals usable for study.
 - **Build:** Add zoom, pan, accessible lightbox/drawer, caption/source controls, responsive behavior.
 - **How it works:** No AI-generated replacement needed for source display.
@@ -2403,14 +2403,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Student can inspect figures on desktop/mobile.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 20
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** MedicalImageViewer displays the authenticated original, source, page, feedback-time caption, keyboard and touch controls, and retry state. MedicalImageViewer.test.tsx and the Chromium visual gate exercise the viewer.
+- **Notes / blockers:** Keyboard pan/reset, focus cycling and restoration, touch zoom, and image cleanup passed in Chromium at a mobile viewport.
 
 ## P9-05 — Build VisualActivity component
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Integrate visuals into Study Missions.
 - **Build:** Render original source visual, prompt, response controls, feedback and citation.
 - **How it works:** Activity remains within mission flow, not separate tool.
@@ -2419,14 +2419,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Image becomes active learning evidence.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 20
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** The Study Mission read and response paths, frontend contracts and activity renderer support identification MCQs. Phase9VisualBrowserGate exercises preparation, reload, feedback, retry, pause and resume on an already-active source.
+- **Notes / blockers:** The PostgreSQL fixture and real Chromium flow passed.
 
 ## P9-06 — Add VISUAL_IDENTIFICATION evidence dimension path
 
 - **Workstream:** Progress
 - **Priority:** Should
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Track visual task performance appropriately.
 - **Build:** Generate EvidenceEvents for validated visual activities and project dimension separately.
 - **How it works:** No visual-learner profiling.
@@ -2435,14 +2435,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Visual evidence influences relevant future activity.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 18
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** The learning-state assembler and policies use VISUAL_IDENTIFICATION for an explicit identification objective. The existing atomic attempt/event/projection transaction is reused. PostgreSQL fixtures check wrong and correct outcomes, stage progression and historical evidence. Two identification targets in one cardiac anatomy topic select distinct original figures and persist separate visual event and projection keys.
+- **Notes / blockers:** The PostgreSQL fixture and real Chromium flow passed. The existing restriction on visual reviews remains in force.
 
 ## P9-07 — Handle visual-unavailable/limited capability
 
 - **Workstream:** Ingestion
 - **Priority:** 21
-- **Status:** Not Started
+- **Status:** Blocked
 - **Goal:** Prevent invalid visual activities.
 - **Build:** Expose material_version capability metadata for visuals and failed extraction; engine respects it.
 - **How it works:** P3 states + P6 source policy
@@ -2451,14 +2451,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Tests pass.
 - **Definition of Done:** Must
 - **Authority:** Documents 
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** JdbcStudyMissionSourceCatalog resolves supported, limited, unassessed and unavailable figures inside the selected source scope. The Learning Engine provides a limitation or a concept explanation when visual assessment is unavailable. PostgreSQL coverage verifies that a revoked figure leaves the owned mission readable through reload and lifecycle transitions, and repeated Continue requests create no additional text alternatives or visual evidence.
+- **Notes / blockers:** New extraction produces UNASSESSED figures. Production interpretation approval remains an unresolved dependency.
 
 ## P9-08 — Create anatomy visual golden fixture set
 
 - **Workstream:** Testing
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Establish reliable multimodal validation.
 - **Build:** Use licensed/synthetic anatomy diagrams with known source labels/relationships and expected retrieval/task outputs.
 - **How it works:** No real patient data.
@@ -2467,14 +2467,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Visual quality is measurable.
 - **Definition of Done:** Fixtures committed and passing.
 - **Authority:** Documents 25
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** The versioned anatomy-v1 PDF, five original diagrams and cases.json supply labeled structures, relationships, ambiguous and degraded cases. The fixture provider checks original pixels and scope. Contract tests cover fabricated references and wrong structures.
+- **Notes / blockers:** The six binary fixtures match the SHA-256 manifest in the reviewed packet. Live semantic evaluation requires separate authorization.
 
 ## P9-09 — Test visual/source authorization
 
 - **Workstream:** Security
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Prevent image leakage.
 - **Build:** Attempt direct visual/source-reference access across users and expired signed URLs if used.
 - **How it works:** Authorization rechecked on every source access.
@@ -2483,14 +2483,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** 0 cross-user image access.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 22,25
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** JdbcMissionFigureRepository and ReadVerifiedFigure recheck ownership, active version, frozen node and topic scope, evidence links, interpretation and digest. The PostgreSQL and Chromium scenarios exercise private streaming, tampering, account switching and omission of answer-bearing fields.
+- **Notes / blockers:** Authenticated PostgreSQL and Chromium coverage passed. The independent scoped security review passed.
 
 ## P9-10 — Phase 9 multimodal gate
 
 - **Workstream:** Gate
 - **Priority:** 26
-- **Status:** Not Started
+- **Status:** Ready for Review
 - **Goal:** Prove anatomy-style visual learning end-to-end.
 - **Build:** Upload mixed PDF → extract image → retrieve visual → Study Mission identification → feedback/evidence.
 - **How it works:** All P9
@@ -2499,8 +2499,14 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Gate evidence recorded.
 - **Definition of Done:** Must
 - **Authority:** Documents 
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Evidence / link:** The mandatory fresh-upload scenario passed with PostgreSQL, Flyway and Chromium. The owner uploaded the mixed anatomy PDF, the workers completed EMBED, INDEX and ACTIVATE, and the browser retrieved the scoped original, answered incorrectly and correctly, and verified durable visual evidence and account isolation. The local Phase 9 gate passed all 26 tests with zero failures, errors or skips (19 contract, 5 PostgreSQL, 1 browser, 1 fresh upload).
+- **Notes / blockers:** V30 binds each indexed version to its generation and processing run. INDEX checks the actual embeddings, lexical content and source provenance. ACTIVATE rechecks eligibility and publishes the generation, timestamps, readiness and active version in the fenced job completion transaction. The integration tests cover recovery, competing activations, invalid replacement data, deletion and foreign ownership. Production interpretation approval and live semantic qualification remain open under P9-07 and P9-03.
+
+**Independent review outcomes.** External implementation review APPROVED. Independent scoped security review SECURITY PASS. The reviewers confirmed resolution of all three findings covering exact visual target binding, unavailable figure recovery, and explicit answer disclosure.
+
+Local validation of the corrections passed 919 focused backend regression tests, including the Phase 8 PostgreSQL and Chromium scenarios, with zero failures, errors or skips. All 61 affected Study Mission frontend tests, lint, typecheck and the diff whitespace checks passed. Full backend verification remains deferred to GitHub CI.
+
+Earlier Phase 9 validation passed 874 focused backend tests, a separate 10-test completion and capability run, all 266 frontend tests, lint, typecheck and build. The activation correction passed 202 focused ingestion, readiness, activation, embedding, retrieval, Flyway and architecture tests with zero failures, errors or skips. The 18-test Phase 9 gate also passed with zero failures, errors or skips. Uploads whose EMBED job had already completed without scheduling INDEX are outside this fresh-upload correction and receive no automatic backfill.
 
 # Phase 10 — Complete Student Learning Experience
 

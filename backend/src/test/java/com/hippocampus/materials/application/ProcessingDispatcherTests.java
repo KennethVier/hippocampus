@@ -43,7 +43,7 @@ class ProcessingDispatcherTests {
 
     @ParameterizedTest
     @EnumSource(value = ProcessingJobType.class, names = {
-            "INDEX", "ACTIVATE", "REINDEX", "CLEANUP"
+            "REINDEX", "CLEANUP"
     })
     void rejectsUnsupportedStagesWithoutInvokingHandlers(ProcessingJobType stage) {
         ProcessingStageHandler handler = handler(ProcessingJobType.MATERIAL_VALIDATE);
@@ -74,7 +74,7 @@ class ProcessingDispatcherTests {
 
     @Test
     void rejectsHandlerAdvertisingUnsupportedOrNullRoute() {
-        ProcessingStageHandler unsupported = handler(ProcessingJobType.INDEX);
+        ProcessingStageHandler unsupported = handler(ProcessingJobType.REINDEX);
         ProcessingStageHandler nullRoute = handler(null);
 
         assertThatThrownBy(() -> new ProcessingDispatcher(List.of(unsupported)))
@@ -182,7 +182,9 @@ class ProcessingDispatcherTests {
                 ProcessingJobType.VISUAL_EXTRACT,
                 ProcessingJobType.NORMALIZE,
                 ProcessingJobType.CHUNK,
-                ProcessingJobType.EMBED);
+                ProcessingJobType.EMBED,
+                ProcessingJobType.INDEX,
+                ProcessingJobType.ACTIVATE);
     }
 
     private static Stream<Arguments> routes() {
@@ -193,6 +195,8 @@ class ProcessingDispatcherTests {
                 Arguments.of(ProcessingJobType.VISUAL_EXTRACT, ProcessingJobType.NORMALIZE),
                 Arguments.of(ProcessingJobType.NORMALIZE, ProcessingJobType.CHUNK),
                 Arguments.of(ProcessingJobType.CHUNK, ProcessingJobType.EMBED),
-                Arguments.of(ProcessingJobType.EMBED, null));
+                Arguments.of(ProcessingJobType.EMBED, ProcessingJobType.INDEX),
+                Arguments.of(ProcessingJobType.INDEX, ProcessingJobType.ACTIVATE),
+                Arguments.of(ProcessingJobType.ACTIVATE, null));
     }
 }

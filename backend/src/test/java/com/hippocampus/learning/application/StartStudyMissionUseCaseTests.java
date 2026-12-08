@@ -246,6 +246,21 @@ class StartStudyMissionUseCaseTests {
     }
 
     @Test
+    void identificationRequiresAnExplicitLabelEvenWithAnOwnedSubtopicAndObjective() {
+        var scopes = List.of(new StartStudyMissionUseCase.SelectedSourceScope(MATERIAL_ID, NODE_ID));
+        for (String missingOrInvalid : java.util.Arrays.asList(null, "", " ", "one\ntwo", "x".repeat(161))) {
+            assertThatThrownBy(() -> new StartStudyMissionUseCase.Command(TOPIC_ID, SUBTOPIC_ID, "Identify the valve",
+                    30, StudyMissionGroundingMode.STRICT_SOURCE, scopes, true, missingOrInvalid))
+                    .isInstanceOf(StartStudyMissionValidationException.class);
+        }
+        var result = useCase.execute(new StartStudyMissionUseCase.Command(TOPIC_ID, SUBTOPIC_ID, "Identify the valve",
+                30, StudyMissionGroundingMode.STRICT_SOURCE, scopes, true, "  Mitral   valve  "));
+        var objective = result.mission().objectives().getFirst();
+        assertThat(objective.identificationTarget()).contains("Mitral valve");
+        assertThat(objective.conceptKey()).isEqualTo("visual:mitral valve");
+    }
+
+    @Test
     void availableTimeIsSuppliedToLearningEngineDecision() {
         StartStudyMissionUseCase.Result sufficientTime = useCase.execute(command(30, null));
         StartStudyMissionUseCase.Result insufficientTime = useCase.execute(command(1, null));

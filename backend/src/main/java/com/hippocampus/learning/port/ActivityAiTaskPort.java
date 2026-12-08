@@ -1,6 +1,8 @@
 package com.hippocampus.learning.port;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 import java.util.Objects;
 
@@ -21,7 +23,15 @@ public interface ActivityAiTaskPort {
             StudyMissionGroundingMode groundingMode,
             ActivityEvidencePort.Evidence evidence,
             List<String> recentQuestionIntents,
-            LearningActionConstraints constraints) {
+            LearningActionConstraints constraints,
+            boolean visualAlternative) {
+
+        public Request(String objective, String targetDisplayName, LearningActionType actionType,
+                LearningDifficulty difficulty, StudyMissionGroundingMode groundingMode, ActivityEvidencePort.Evidence evidence,
+                List<String> recentQuestionIntents, LearningActionConstraints constraints) {
+            this(objective, targetDisplayName, actionType, difficulty, groundingMode, evidence, recentQuestionIntents,
+                    constraints, false);
+        }
 
         public Request {
             objective = required(objective, "objective");
@@ -64,9 +74,18 @@ public interface ActivityAiTaskPort {
             String model,
             String modelVersion,
             ValidationStatus validationStatus,
-            boolean reusable) {
+            boolean reusable,
+            Set<UUID> citedSourceReferences) {
+
+        public ValidatedContent(String artifactType, String taskType, String contentText, String contentPayload,
+                String groundingMode, String classification, String promptId, String promptVersion, String provider,
+                String model, String modelVersion, ValidationStatus validationStatus, boolean reusable) {
+            this(artifactType, taskType, contentText, contentPayload, groundingMode, classification, promptId,
+                    promptVersion, provider, model, modelVersion, validationStatus, reusable, Set.of());
+        }
 
         public ValidatedContent {
+            citedSourceReferences = Set.copyOf(citedSourceReferences);
             artifactType = required(artifactType, "artifactType");
             taskType = required(taskType, "taskType");
             if ((contentText == null || contentText.isBlank())
@@ -83,6 +102,12 @@ public interface ActivityAiTaskPort {
                 throw new IllegalArgumentException("modelVersion must not be blank");
             }
             Objects.requireNonNull(validationStatus, "validationStatus must not be null");
+        }
+    }
+
+    final class VisualUnavailable extends RuntimeException {
+        public VisualUnavailable(Throwable cause) {
+            super("A validated identification question is unavailable for this figure.", cause);
         }
     }
 

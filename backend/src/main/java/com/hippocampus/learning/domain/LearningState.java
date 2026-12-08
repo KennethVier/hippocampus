@@ -16,7 +16,20 @@ public record LearningState(
         List<RecentLearningActivity> recentActivityHistory,
         boolean connectionRelevant,
         LearningActionConstraints actionConstraints,
-        EvidenceDimension reviewAssessment) {
+        EvidenceDimension reviewAssessment,
+        boolean visualIdentificationRequired) {
+
+    public LearningState(UUID missionId, UUID learningObjectiveId, String conceptKey, MissionLifecycleState missionState,
+            LearningStage currentStage, LearningEvidenceSnapshot evidence, SourceCapability sourceCapability,
+            LearningTimeContext timeContext, List<RecentLearningActivity> recentActivityHistory, boolean connectionRelevant,
+            LearningActionConstraints actionConstraints, EvidenceDimension reviewAssessment) {
+        this(missionId, learningObjectiveId, conceptKey, missionState, currentStage, evidence, sourceCapability,
+                timeContext, recentActivityHistory, connectionRelevant, actionConstraints, reviewAssessment, false);
+    }
+
+    public EvidenceDimension retrievalDimension() {
+        return visualIdentificationRequired ? EvidenceDimension.VISUAL_IDENTIFICATION : EvidenceDimension.RECALL;
+    }
 
     public LearningState {
         Objects.requireNonNull(missionId, "missionId must not be null");

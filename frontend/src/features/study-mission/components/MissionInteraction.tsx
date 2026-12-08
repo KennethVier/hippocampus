@@ -46,7 +46,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
 
       {responseKind ? (
         <form onSubmit={submit}>
-          {responseKind === 'choice' && activity.type === 'RETRIEVAL' && activity.content ? (
+          {responseKind === 'choice' && (activity.type === 'RETRIEVAL' || activity.type === 'VISUAL') && activity.content && 'options' in activity.content ? (
             <fieldset disabled={props.isSubmitting || interactionDisabled}>
               <legend>Select one answer</legend>
               <div className="mission-choice-list">
@@ -103,6 +103,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
 function responseKindFor(activity: StudyMissionActivity): 'choice' | 'text' | null {
   if (activity.type === 'CONNECTION' && activity.content?.question) return 'text'
   if (activity.type === 'APPLICATION' && activity.content !== null) return 'text'
+  if (activity.type === 'VISUAL' && activity.content && 'options' in activity.content) return 'choice'
   if (activity.type !== 'RETRIEVAL' || activity.content === null) return null
   return activity.content.subtype === 'MCQ' && activity.content.options.length > 0 ? 'choice' : 'text'
 }

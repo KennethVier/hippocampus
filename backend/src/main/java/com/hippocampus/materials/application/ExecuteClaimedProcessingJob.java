@@ -38,22 +38,32 @@ public final class ExecuteClaimedProcessingJob {
     public ProcessingStageResult execute(ClaimedProcessingJob job) {
         Objects.requireNonNull(job, "Claimed processing job must not be null");
         if (heartbeats == null) {
-            ProcessingStageResult result = dispatcher.dispatch(job);
-            completion.execute(job, result);
-            return result;
+            return dispatchAndComplete(job, () -> {});
         }
         try (ProcessingHeartbeatMonitor.Heartbeat heartbeat = heartbeats.start(job)) {
             try {
-                ProcessingStageResult result = dispatcher.dispatch(job);
-                heartbeat.verifyOwnership();
-                completion.execute(job, result);
-                return result;
+                return dispatchAndComplete(job, heartbeat::verifyOwnership);
             } catch (ProcessingJobOwnershipLostException failure) {
                 throw failure;
             } catch (RuntimeException failure) {
                 ProcessingFailure classified = classifier.classify(failure);
                 failureFinalizer.execute(job, classified);
                 throw failure;
+            }
+        }
+    }
+
+    private ProcessingStageResult dispatchAndComplete(ClaimedProcessingJob job, Runnable verifyOwnership) {
+        switch (job.jobType()) {
+            case INDEX, ACTIVATE -> {
+                verifyOwnership.run();
+                return completion.completeIndexTransition(job, dispatcher);
+            }
+            default -> {
+                ProcessingStageResult result = dispatcher.dispatch(job);
+                verifyOwnership.run();
+                completion.execute(job, result);
+                return result;
             }
         }
     }

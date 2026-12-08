@@ -311,7 +311,7 @@ class EmbeddingJobPersistenceIntegrationTests extends PostgresIntegrationTestSup
     }
 
     @Test
-    void availableEmbedHandlerCreatesDurableTransitionAndStopsBeforeIndex() {
+    void availableEmbedHandlerEnqueuesIndexAfterDurableEmbeddings() {
         try (ConfigurableApplicationContext context = startEmbeddingApplication()) {
             JdbcClient jdbc = context.getBean(JdbcClient.class);
             UUID version = insertMaterialWithChunks(jdbc, 2, null);
@@ -340,11 +340,11 @@ class EmbeddingJobPersistenceIntegrationTests extends PostgresIntegrationTestSup
                     new ClaimedProcessingJob(embedJob, ProcessingJobType.EMBED, version,
                             "processor-v1", "test-worker", 1, 3));
 
-            assertThat(result).isEqualTo(new ProcessingStageResult(ProcessingJobType.EMBED, null));
+            assertThat(result).isEqualTo(new ProcessingStageResult(ProcessingJobType.EMBED, ProcessingJobType.INDEX));
             assertThat(jdbc.sql("SELECT status FROM processing_jobs WHERE id=?")
                     .param(embedJob).query(String.class).single()).isEqualTo("COMPLETED");
             assertThat(jdbc.sql("SELECT count(*) FROM processing_jobs WHERE job_type='INDEX'")
-                    .query(Long.class).single()).isZero();
+                    .query(Long.class).single()).isEqualTo(1L);
             assertThat(embeddingCount(jdbc)).isEqualTo(2);
         }
     }

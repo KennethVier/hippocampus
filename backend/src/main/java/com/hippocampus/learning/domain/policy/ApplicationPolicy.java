@@ -43,7 +43,7 @@ public final class ApplicationPolicy {
                     FOUNDATION_INSUFFICIENT,
                     true);
         }
-        if (!state.evidence().isAtLeast(EvidenceDimension.RECALL, EvidenceStrength.DEVELOPING)) {
+        if (!state.evidence().isAtLeast(state.retrievalDimension(), EvidenceStrength.DEVELOPING)) {
             return PolicyActions.action(
                     state,
                     LearningActionType.RETRIEVE,

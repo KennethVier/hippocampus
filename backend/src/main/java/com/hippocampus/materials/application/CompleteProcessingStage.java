@@ -16,6 +16,17 @@ public class CompleteProcessingStage {
         this.jobs = jobs;
     }
 
+    /** These database-only stages publish their facts in the fenced job completion transaction. */
+    @Transactional
+    public ProcessingStageResult completeIndexTransition(ClaimedProcessingJob job, ProcessingDispatcher dispatcher) {
+        if (job.jobType() != ProcessingJobType.INDEX && job.jobType() != ProcessingJobType.ACTIVATE) {
+            throw new IllegalArgumentException("Only database index transitions run inside completion");
+        }
+        ProcessingStageResult result = dispatcher.dispatch(job);
+        execute(job, result);
+        return result;
+    }
+
     @Transactional
     public void execute(ClaimedProcessingJob job, ProcessingStageResult result) {
         if (job.jobType() != result.executedStage()) {
@@ -28,6 +39,9 @@ public class CompleteProcessingStage {
         if (!jobs.completeSuccessfulStage(job, result.nextStage())) {
             throw new ProcessingStageCompletionException(job.jobId(), result.executedStage());
         }
-        readiness.execute(job.jobId());
+        boolean usableActiveVersion = readiness.execute(job.jobId());
+        if (job.jobType() == ProcessingJobType.ACTIVATE && !usableActiveVersion) {
+            throw new ProcessingStageCompletionException(job.jobId(), job.jobType());
+        }
     }
 }

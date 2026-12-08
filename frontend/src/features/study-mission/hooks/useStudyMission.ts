@@ -7,6 +7,7 @@ import {
   continueStudyMission,
   getStudyMission,
   pauseStudyMission,
+  prepareStudyMission,
   resumeStudyMission,
   submitActivityResponse,
   type ActivityResponseInput,
@@ -80,6 +81,10 @@ export function useStudyMission(missionId: string) {
   }
 
   async function handleError(error: unknown) {
+    if (error instanceof ApiError && error.code === 'ACTIVITY_MATERIALIZATION_FIGURE_UNAVAILABLE') {
+      setInteractionError(error.message)
+      return
+    }
     if (error instanceof ApiError && error.status === 409) {
       conflictStaleRef.current = true
       setConflictStale(true)
@@ -91,6 +96,11 @@ export function useStudyMission(missionId: string) {
       ? 'Check your response and try again.'
       : 'That action could not be completed. Please try again.')
   }
+
+  const prepareMutation = useMutation({
+    mutationFn: () => prepareStudyMission(missionId), retry: false,
+    onSuccess: refreshAfterWrite, onError: handleError,
+  })
 
   const submitMutation = useMutation({
     mutationFn: ({ activityId, input }: { activityId: string; input: ActivityResponseInput }) =>
@@ -177,6 +187,8 @@ export function useStudyMission(missionId: string) {
       lifecycleRef.current = true
       resumeMutation.mutate()
     },
+    prepare: prepareMutation.mutate,
+    isPreparing: prepareMutation.isPending,
     isSubmitting: submitMutation.isPending,
     isContinuing: continueMutation.isPending,
     isPausing: pauseMutation.isPending,

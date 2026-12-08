@@ -1,5 +1,7 @@
 package com.hippocampus.bootstrap;
 
+import com.hippocampus.ai.domain.VisualIdentificationResult;
+
 import java.util.Objects;
 
 import org.springframework.context.annotation.Lazy;
@@ -93,7 +95,17 @@ public final class JacksonGeneratedActivityContentDecoder
                             value.scenario(), value.question(), value.targetConcept(),
                             value.difficulty().name(), value.limitations());
                 }
-                case VISUAL, FEEDBACK, REFLECT -> throw new IllegalArgumentException(
+                case VISUAL -> {
+                    requireContract(artifactType, taskType, "QUESTION", "QUESTION_GENERATION");
+                    if (!"VISUAL_IDENTIFICATION_V1".equals(promptId) || !"1".equals(promptVersion)) {
+                        throw new IllegalArgumentException("Unsupported visual identification contract");
+                    }
+                    var value = objectMapper.readValue(contentPayload, VisualIdentificationResult.class);
+                    yield new Visual(value.sourceReferenceId(), value.question(),
+                            value.options().stream().map(option -> new Option(option.id(), option.text())).toList(),
+                            value.limitations());
+                }
+                case FEEDBACK, REFLECT -> throw new IllegalArgumentException(
                         "generated payload is not supported for " + activityType);
             };
         } catch (JacksonException invalidPayload) {

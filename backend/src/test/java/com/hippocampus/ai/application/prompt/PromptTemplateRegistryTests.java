@@ -105,6 +105,7 @@ class PromptTemplateRegistryTests {
                 PromptId.EXPLANATION_V2,
                 PromptId.QUESTION_GENERATION_V1,
                 PromptId.QUESTION_GENERATION_V2,
+                PromptId.VISUAL_IDENTIFICATION_V1,
                 PromptId.RESPONSE_EVALUATION_V1,
                 PromptId.RESPONSE_EVALUATION_V2,
                 PromptId.RESPONSE_EVALUATION_V3,
@@ -442,6 +443,7 @@ class PromptTemplateRegistryTests {
     @Test
     void versionedTemplatesMatchStableSha256Snapshots() {
         Map<PromptId, String> expected = Map.ofEntries(
+                Map.entry(PromptId.VISUAL_IDENTIFICATION_V1, "364f1f5ac4577219e291f960f57f9685ef7dcbde4a5417b6c1dfe476c548ecc0"),
                 Map.entry(
                 PromptId.HIPPOCAMPUS_SYSTEM_V1,
                         "7b7921cc02c2d998a661b59fade6c3a8d198e026a2f5f1e0a8b30a2c6296672d"),

@@ -37,9 +37,9 @@ class MaterialReadinessIntegrationTests extends PostgresIntegrationTestSupport {
         assertState(f,"FAILED","FAILED"); assertUnactivated(f);
     }
     @ParameterizedTest @ValueSource(strings={"READY","PARTIALLY_READY"})
-    void failedCandidateRestoresUsableActiveStatus(String active) {
+    void replacementPreservesUsableActiveStatusDuringProcessingAndFailure(String active) {
         Fixture f=fixture(active); ClaimedProcessingJob job=claim();
-        assertState(f,"PROCESSING","PROCESSING");
+        assertState(f,"PROCESSING",active);
         fail(job,ProcessingFailure.Kind.FATAL); assertState(f,"FAILED",active);
         assertThat(jdbc.sql("SELECT active_version_id FROM materials WHERE id=?").param(f.material()).query(UUID.class).single()).isEqualTo(f.active());
         assertThat(jdbc.sql("SELECT activated_at FROM material_versions WHERE id=?").param(f.version()).query((r,n)->r.getObject(1)).list().getFirst()).isNull();

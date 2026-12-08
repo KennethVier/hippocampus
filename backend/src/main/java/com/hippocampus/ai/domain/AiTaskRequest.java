@@ -24,7 +24,14 @@ public record AiTaskRequest<C extends AiTaskContext>(
         if (groundingMode != evidencePackage.groundingMode()) {
             throw new IllegalArgumentException("groundingMode must match evidencePackage.groundingMode");
         }
-        validateCompatibility(taskType, taskContext, outputContract);
+        if ("VISUAL_IDENTIFICATION_V1".equals(promptVersion) || taskContext instanceof VisualIdentificationInput) {
+            if (!"VISUAL_IDENTIFICATION_V1".equals(promptVersion) || !(taskContext instanceof VisualIdentificationInput)
+                    || taskType != AiTaskType.QUESTION_GENERATION || outputContract != AiOutputContract.QUESTION_GENERATION) {
+                throw new IllegalArgumentException("Invalid visual identification contract");
+            }
+        } else {
+            validateCompatibility(taskType, taskContext, outputContract);
+        }
     }
 
     private static void validateCompatibility(

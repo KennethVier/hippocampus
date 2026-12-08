@@ -5,6 +5,9 @@ import type {
   RetrievalActivity,
   StudyMissionActivity,
 } from '../api/studyMissionContracts'
+import { useParams } from 'react-router'
+import { resolveApiUrl } from '../../../api/apiConfig'
+import { MedicalImageViewer } from './MedicalImageViewer'
 import type { ReactNode } from 'react'
 
 export interface ActivityRendererProps {
@@ -12,6 +15,7 @@ export interface ActivityRendererProps {
 }
 
 export function ActivityRenderer({ activity }: ActivityRendererProps) {
+  const { missionId } = useParams()
   switch (activity.type) {
     case 'EXPLANATION':
       return <ActivityShell activity={activity}><ExplanationPresentation activity={activity} /></ActivityShell>
@@ -21,8 +25,22 @@ export function ActivityRenderer({ activity }: ActivityRendererProps) {
       return <ActivityShell activity={activity}><ConnectionPresentation activity={activity} /></ActivityShell>
     case 'APPLICATION':
       return <ActivityShell activity={activity}><ApplicationPresentation activity={activity} /></ActivityShell>
-    case 'VISUAL':
+    case 'VISUAL': {
+      const figure = activity.content
+      if (figure && 'limitation' in figure) {
+        return <ActivityShell activity={activity}><NeutralActivityState>{figure.limitation}</NeutralActivityState></ActivityShell>
+      }
+      const source = activity.sources.find(item => item.sourceReferenceId === figure?.sourceReferenceId)
+      if (figure && source && missionId) {
+        const url = resolveApiUrl(`/api/study-missions/${missionId}/activities/${activity.id}/figures/${source.sourceReferenceId}`)
+        return <ActivityShell activity={activity}>
+          <p className="mission-question">{figure.question}</p>
+          <MedicalImageViewer key={url} imageUrl={url} source={source.materialTitle} page={source.pageNumber} caption={figure.caption} />
+          {figure.limitations.length > 0 && <ContentList heading="Keep in mind" items={figure.limitations} />}
+        </ActivityShell>
+      }
       return <ActivityShell activity={activity}><NeutralActivityState>Visual learning content is not available for this activity yet.</NeutralActivityState></ActivityShell>
+    }
     case 'FEEDBACK':
       return <ActivityShell activity={activity}><NeutralActivityState>Consider the explanation from your last response before continuing.</NeutralActivityState></ActivityShell>
     case 'REFLECTION':

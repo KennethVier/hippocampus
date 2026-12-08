@@ -17,6 +17,11 @@ import com.hippocampus.rag.application.EmbedMaterialVersion;
 import com.hippocampus.rag.application.EmbeddingMaterialStageHandler;
 import com.hippocampus.rag.application.PersistEmbeddingBatch;
 import com.hippocampus.rag.infrastructure.persistence.JdbcEmbeddingJobRepository;
+import com.hippocampus.rag.infrastructure.persistence.JdbcMaterialIndexRepository;
+import com.hippocampus.rag.application.IndexMaterialStageHandler;
+import com.hippocampus.rag.port.MaterialIndexRepository;
+import com.hippocampus.materials.domain.ProcessingJobType;
+import com.hippocampus.materials.port.MaterialReadinessRepository;
 import com.hippocampus.rag.port.EmbeddingFailureException;
 import com.hippocampus.rag.port.EmbeddingJobRepository;
 import com.hippocampus.rag.port.EmbeddingPort;
@@ -53,6 +58,25 @@ public class EmbeddingProcessingConfiguration {
             EmbedMaterialVersion embedding,
             ReportProcessingJobProgress progress) {
         return new EmbeddingMaterialStageHandler(embedding, progress);
+    }
+
+    @Bean
+    @ConditionalOnBean(MaterialReadinessRepository.class)
+    MaterialIndexRepository materialIndexRepository(JdbcClient jdbc, MaterialReadinessRepository readiness,
+            EmbeddingJobRepository generations) {
+        return new JdbcMaterialIndexRepository(jdbc, readiness, generations);
+    }
+
+    @Bean
+    @ConditionalOnBean(MaterialIndexRepository.class)
+    ProcessingStageHandler indexMaterialStageHandler(MaterialIndexRepository indexes) {
+        return new IndexMaterialStageHandler(ProcessingJobType.INDEX, indexes);
+    }
+
+    @Bean
+    @ConditionalOnBean(MaterialIndexRepository.class)
+    ProcessingStageHandler activateMaterialStageHandler(MaterialIndexRepository indexes) {
+        return new IndexMaterialStageHandler(ProcessingJobType.ACTIVATE, indexes);
     }
 
     @Bean

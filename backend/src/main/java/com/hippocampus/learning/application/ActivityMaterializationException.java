@@ -24,6 +24,7 @@ public final class ActivityMaterializationException extends ApplicationException
         UNFINISHED_CURRENT_ACTIVITY,
         STALE_MISSION,
         INVALID_SOURCE_REFERENCES,
+        FIGURE_UNAVAILABLE,
         INVALID_ARTIFACT,
         INVALID_AI_CONTENT
     }

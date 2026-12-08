@@ -1,5 +1,8 @@
 package com.hippocampus.learning.application;
 
+import com.hippocampus.learning.domain.LearningActivityType;
+import com.hippocampus.learning.port.MissionFigureRepository;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
@@ -22,6 +25,7 @@ public class PersistMaterializedActivity {
 
     private static final ErrorCode MISSION_NOT_FOUND = new ErrorCode("STUDY_MISSION_NOT_FOUND");
 
+    private final MissionFigureRepository figures;
     private final StudyMissionRepository missions;
     private final GeneratedArtifactRepository artifacts;
     private final ActivitySourceReferenceAuthorization sourceAuthorization;
@@ -30,6 +34,12 @@ public class PersistMaterializedActivity {
             StudyMissionRepository missions,
             GeneratedArtifactRepository artifacts,
             ActivitySourceReferenceAuthorization sourceAuthorization) {
+        this(missions, artifacts, sourceAuthorization, null);
+    }
+
+    public PersistMaterializedActivity(StudyMissionRepository missions, GeneratedArtifactRepository artifacts,
+            ActivitySourceReferenceAuthorization sourceAuthorization, MissionFigureRepository figures) {
+        this.figures = figures;
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
         this.artifacts = Objects.requireNonNull(artifacts, "artifacts must not be null");
         this.sourceAuthorization = Objects.requireNonNull(
@@ -102,6 +112,13 @@ public class PersistMaterializedActivity {
                 mission.stoppedAt(), activity.id(), mission.materials(), mission.objectives(),
                 updatedActivities, mission.createdAt(), command.createdAt(), mission.reviewRecordId());
         StudyMission persisted = missions.save(updated);
+        if (activity.activityType() == LearningActivityType.VISUAL
+                && mission.objectives().stream().anyMatch(objective -> objective.id().equals(activity.learningObjectiveId())
+                        && objective.visualIdentificationRequired())
+                && (figures == null || !figures.lockAuthorized(mission.userId(), mission.id(), activity.id()))) {
+            throw failure(ActivityMaterializationException.Reason.INVALID_SOURCE_REFERENCES,
+                    "The original figure is no longer available for this objective.");
+        }
         return new Result(persisted, persisted.activities().stream()
                 .filter(candidate -> candidate.id().equals(activity.id()))
                 .findFirst().orElseThrow());

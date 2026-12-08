@@ -34,6 +34,7 @@ class LearningStateTests {
                 LearningStage.EVIDENCE_UPDATE);
         assertThat(EnumSet.allOf(EvidenceDimension.class)).containsExactly(
                 EvidenceDimension.RECALL,
+                EvidenceDimension.VISUAL_IDENTIFICATION,
                 EvidenceDimension.UNDERSTANDING,
                 EvidenceDimension.CONNECTION,
                 EvidenceDimension.APPLICATION);
