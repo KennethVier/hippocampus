@@ -33,8 +33,8 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
             String otherPassword = UUID.randomUUID().toString();
             addCredential(scenario, scenario.scope().user(), studentPassword);
             addCredential(scenario, scenario.other(), otherPassword);
+            var section = phase10Width > 0 ? Phase10BrowserGate.prepare(scenario) : null;
             if (phase10Width == 0) context.getBean(ReviewTestGeneration.class).failNextPreparation();
-            else Phase10BrowserGate.prepare(scenario);
             int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 
             Path browserOutput = Path.of("target", phase10Width == 0 ? "phase8-playwright.log" : "phase10-" + phase10Width + ".log").toAbsolutePath();
@@ -64,7 +64,7 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
                 }
             }
             scenario.assertCompletedAndAdapted();
-            if (phase10Width > 0) Phase10BrowserGate.assertOrdinaryEvidence(scenario);
+            if (section != null) Phase10BrowserGate.assertOrdinaryEvidence(scenario, section);
         }
     }
 

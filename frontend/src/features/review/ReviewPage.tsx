@@ -9,7 +9,8 @@ import { ApiError } from '../../api/apiClient'
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui'
 import { registerPrivateClientCleanup } from '../auth/clearPrivateClientState'
 import { currentSessionQueryKey, isAuthenticationRequired } from '../auth/currentSessionQuery'
-import { reviewReason, listRecoverableReviews, refreshReviews, reviewKeys, startReview } from './reviewApi'
+import { reviewReason, listRecoverableReviews, reviewKeys, startReview } from './reviewApi'
+import { useReviewQueue } from './useReviewQueue'
 import './review.css'
 
 
@@ -20,15 +21,7 @@ export function ReviewPage() {
   const client = useQueryClient()
   const navigate = useNavigate()
   const inFlight = useRef<AbortController | null>(null)
-  const due = useQuery({
-    queryKey: reviewKeys.due,
-    queryFn: ({ signal }) => refreshReviews(signal),
-    retry: false,
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    networkMode: 'always',
-  })
+  const { queue, checking, check, error: queueError } = useReviewQueue(true)
   const recovery = useQuery({ queryKey: reviewKeys.recovery, queryFn: ({ signal }) => listRecoverableReviews(signal) })
 
   useEffect(() => {
@@ -37,7 +30,7 @@ export function ReviewPage() {
     return () => { unregister(); abort() }
   }, [])
 
-  const sessionExpired = isAuthenticationRequired(due.error)
+  const sessionExpired = isAuthenticationRequired(queueError)
   useEffect(() => {
     if (sessionExpired) void client.invalidateQueries({ queryKey: currentSessionQueryKey })
   }, [client, sessionExpired])
@@ -64,8 +57,6 @@ export function ReviewPage() {
     },
   })
 
-  const checking = due.isFetching || !due.isFetchedAfterMount
-  const queue = due.isSuccess && !checking ? due.data : undefined
   const busy = checking || action.isPending
   const failedReviewId = action.isError ? action.variables.id : undefined
   const canRetryUnconfirmedStart = queue && recovery.isSuccess
@@ -74,7 +65,7 @@ export function ReviewPage() {
     && !recovery.data.some((review) => review.reviewId === failedReviewId)
 
   function checkForReviews() {
-    if (!inFlight.current) void due.refetch({ cancelRefetch: false })
+    if (!inFlight.current) check()
   }
 
   function start(id: string) {
@@ -116,7 +107,7 @@ export function ReviewPage() {
       <section aria-labelledby="due-reviews-title">
         <h2 id="due-reviews-title">Due reviews</h2>
         {checking ? <Skeleton label="Checking for due reviews" /> : null}
-        {!checking && due.isError ? <ErrorState title="Due reviews could not be checked" description={studentMessage(due.error, 'Try again to reconcile your review queue.')} action={<Button disabled={busy} onClick={checkForReviews}>Try again</Button>} /> : null}
+        {!checking && queueError ? <ErrorState title="Due reviews could not be checked" description={studentMessage(queueError, 'Try again to reconcile your review queue.')} action={<Button disabled={busy} onClick={checkForReviews}>Try again</Button>} /> : null}
         {queue?.length === 0 ? <EmptyState title="No reviews due" description="Check again when you are ready to review." /> : null}
         {queue?.length ? (
           <ul className="review-list">

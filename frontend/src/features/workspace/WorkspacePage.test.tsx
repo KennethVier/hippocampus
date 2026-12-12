@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createAppQueryClient } from '../../app/providers/queryClient'
@@ -18,10 +18,12 @@ const source = { materialId: id, versionId: id, title: 'Notes', status: 'READY',
 const due = { id, topicId: id, topicName: topic.name, reason: 'RECENT_INCORRECT', eligibleAt: '2026-12-01T00:00:00Z',
   priority: 'HIGH', subtopicId: null, subtopicName: null, conceptKey: null, startUnavailableReason: null }
 
-function show(path: string, active = false, pending = false) {
+function show(path: string, active = false, pending = false, client = createAppQueryClient()) {
+  let reconciled = false
   const request = vi.mocked(apiClient.requestJson).mockImplementation(async url => {
     if (url === '/api/reviews/refresh') {
       pending = false
+      reconciled = true
       return [due]
     }
     if (url.startsWith('/api/study-workspace')) return {
@@ -30,10 +32,11 @@ function show(path: string, active = false, pending = false) {
     if (url.endsWith('/study-mission')) return { missionId }
     if (url.endsWith('/materials')) return { items: [source] }
     if (url.startsWith('/api/materials?')) throw new Error('private')
-    if (url === '/api/reviews' || url === '/api/progress') return []
+    if (url === '/api/reviews') return reconciled ? [due] : []
+    if (url === '/api/progress') return []
     throw new Error('Unexpected request: ' + url)
   })
-  render(<QueryClientProvider client={createAppQueryClient()}><MemoryRouter initialEntries={[path]}>
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}>
     <Routes><Route path="/topics/:topicId" element={<WorkspacePage />} />
       <Route path="/home" element={<WorkspacePage />} />
       <Route path={'/missions/' + (active ? id : missionId)} element={<h1>Activity</h1>} /></Routes>
@@ -83,11 +86,36 @@ it('reports failed reconciliation and keeps unavailable visual reviews distinct 
   const request = show('/home')
   await screen.findByText(/Materials unavailable/)
   const check = await screen.findByRole('button', { name: 'Check for reviews' })
+  await waitFor(() => expect(check).toBeEnabled())
   request.mockRejectedValueOnce(new Error('private failure'))
   fireEvent.click(check)
   expect(await screen.findByText(/availability could not be confirmed/)).toBeVisible()
   expect(screen.queryByText(/private failure|No reviews scheduled/)).toBeNull()
-  request.mockResolvedValueOnce([{ ...due, startUnavailableReason: 'REVIEW_VISUAL_ASSESSMENT_UNSUPPORTED' }])
+  const original = request.getMockImplementation()!
+  request.mockImplementation(async (url, options) => url === '/api/reviews'
+    ? [{ ...due, startUnavailableReason: 'REVIEW_VISUAL_ASSESSMENT_UNSUPPORTED' }]
+    : original(url, options))
   fireEvent.click(screen.getByRole('button', { name: 'Retry review check' }))
   expect(await screen.findByText(/Visual review is unavailable/)).toBeVisible()
+})
+
+it('replaces checked opportunities with later queue and workspace reads without replaying the command', async () => {
+  const client = createAppQueryClient()
+  const request = show('/home', false, true, client)
+  await screen.findByText(/Expected from/)
+  fireEvent.click(screen.getByRole('button', { name: 'Check for reviews' }))
+  expect(await screen.findByText(/Available now/)).toBeVisible()
+  request.mockImplementation(async url => {
+    if (url === '/api/reviews') return []
+    if (url === '/api/study-workspace') return { topics: [topic], missions: [], upcoming: [{ ...due, topicName: 'New pending topic' }] }
+    throw new Error('Unexpected request')
+  })
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ['reviews'] })
+    await client.invalidateQueries({ queryKey: ['learning-organization', 'workspace'] })
+  })
+  expect(await screen.findByText('New pending topic')).toBeVisible()
+  expect(screen.queryByText(/Available now/)).toBeNull()
+  expect(screen.getByText(/Expected from/)).toBeVisible()
+  expect(request.mock.calls.filter(([url]) => url === '/api/reviews/refresh')).toHaveLength(1)
 })

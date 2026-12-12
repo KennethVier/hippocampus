@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query'
 import { z } from 'zod'
 
 import { ApiError, apiClient } from '../../api/apiClient'
@@ -30,6 +31,13 @@ export const reviewKeys = {
   due: ['reviews', 'due'] as const,
   recovery: ['reviews', 'recovery'] as const,
 }
+
+export const dueReviewsQuery = queryOptions({
+  queryKey: reviewKeys.due,
+  queryFn: ({ signal }) => listDueReviews(signal),
+  retry: false,
+  staleTime: 0,
+})
 
 export async function refreshReviews(signal: AbortSignal) {
   return parse(dueReviewsSchema, await apiClient.requestJson('/api/reviews/refresh', { method: 'POST', signal }))

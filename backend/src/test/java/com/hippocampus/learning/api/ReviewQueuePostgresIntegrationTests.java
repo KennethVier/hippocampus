@@ -685,10 +685,15 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
 
         @Bean
         ActivityEvidencePort reviewEvidence(JdbcClient jdbc) {
-            return request -> new ActivityEvidencePort.Evidence(Set.copyOf(jdbc.sql("""
-                    SELECT id FROM source_references WHERE material_version_id IN (:versions)
-                    """).param("versions", request.materialScopes().stream().map(material -> material.materialVersionId())
-                            .toList()).query(UUID.class).list()));
+            return request -> new ActivityEvidencePort.Evidence(request.materialScopes().stream()
+                    .flatMap(scope -> jdbc.sql("""
+                            SELECT r.id FROM source_references r
+                            JOIN materials m ON m.id=r.material_id AND m.active_version_id=r.material_version_id
+                            WHERE m.user_id=? AND r.material_id=? AND r.material_version_id=?
+                              AND (CAST(? AS uuid) IS NULL OR r.document_node_id=?)
+                            """).params(request.userId(), scope.materialId(), scope.materialVersionId(),
+                                    scope.documentNodeId(), scope.documentNodeId()).query(UUID.class).list().stream())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet()));
         }
 
         @Bean
