@@ -31,6 +31,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks() })
 it('resumes an existing mission without treating failed materials as empty', async () => {
   const request = show('/home', true)
   expect(await screen.findByText(/Materials unavailable/)).toBeVisible()
+  expect(screen.getByRole('complementary', { name: 'Daily Inspiration' })).toBeVisible()
   expect(screen.queryByText(/Add your first/)).toBeNull()
   fireEvent.click(screen.getByRole('link', { name: /Resume Study Mission/ }))
   expect(await screen.findByRole('heading', { name: 'Activity' })).toBeVisible()
@@ -45,4 +46,12 @@ it('launches the mapped section with the entered objective and server-selected m
     method: 'POST', body: { objective: 'Explain flow', minutes: 30, materialId: id, versionId: id, documentNodeId: id },
   }))
   expect(await screen.findByRole('heading', { name: 'Activity' })).toBeVisible()
+})
+
+it('offers one contextual resume link in the topic header for a paused mission', async () => {
+  show('/topics/' + id, true)
+  const resume = await screen.findByRole('link', { name: 'Resume Study Mission · Physiology (paused)' })
+  expect(resume).toHaveAttribute('href', '/missions/' + id)
+  expect(screen.getAllByRole('link', { name: /Resume Study Mission/ })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Start Study Mission' })).toBeNull()
 })

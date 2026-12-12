@@ -1,3 +1,4 @@
+import { StudioIcon } from '../../../components/ui/StudioArt'
 import { useState, type FormEvent } from 'react'
 import { Button, Textarea } from '../../../components/ui'
 import type { ActivitySubmission, StudyMissionActivity } from '../api/studyMissionContracts'
@@ -50,7 +51,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
             <fieldset disabled={props.isSubmitting || interactionDisabled}>
               <legend>Select one answer</legend>
               <div className="mission-choice-list">
-                {activity.content.options.map((option) => (
+                {activity.content.options.map((option, index) => (
                   <label key={option.id}>
                     <input
                       checked={selectedOption === option.id}
@@ -60,7 +61,9 @@ export function MissionInteraction(props: MissionInteractionProps) {
                       type="radio"
                       value={option.id}
                     />
+                    <span className="choice-letter" aria-hidden="true">{index < 26 ? String.fromCharCode(65 + index) : index + 1}</span>
                     <span>{option.text}</span>
+                    <StudioIcon name="done" />
                   </label>
                 ))}
               </div>
@@ -79,7 +82,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
             disabled={props.isSubmitting || interactionDisabled || (responseKind === 'choice' ? !selectedOption : !responseText.trim())}
             type="submit"
           >
-            {props.isSubmitting ? 'Submitting…' : 'Submit response'}
+            {props.isSubmitting ? 'Submitting…' : 'Submit response'} <StudioIcon name="next" />
           </Button>
         </form>
       ) : null}
@@ -92,7 +95,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
           </div>
         ) : (
           <Button disabled={props.isContinuing || interactionDisabled} onClick={props.onContinue}>
-            {props.isContinuing ? 'Continuing…' : 'Continue'}
+            {props.isContinuing ? 'Continuing…' : 'Continue'} <StudioIcon name="next" />
           </Button>
         )
       ) : null}

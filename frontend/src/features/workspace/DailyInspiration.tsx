@@ -1,3 +1,4 @@
+import { StudioIcon } from '../../components/ui/StudioArt'
 import { useEffect, useState } from 'react'
 import { inspirationFor } from './dailyMessages'
 
@@ -24,7 +25,6 @@ export function DailyInspiration() {
     }
   }, [])
   return <aside aria-labelledby="inspiration-title" className="inspiration">
-    <span aria-hidden="true">“</span>
-    <div><h2 id="inspiration-title">Daily Inspiration</h2><p key={message}>{message}</p></div>
+    <div><h2 id="inspiration-title"><StudioIcon name="spark" />Daily Inspiration</h2><p key={message}>{message}</p></div>
   </aside>
 }

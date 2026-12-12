@@ -19,3 +19,32 @@
 .organization-form-error { color: var(--hc-color-on-error-container) !important; }
 .organization-pagination { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--hc-space-4); }
 @media (max-width: 48rem) { .organization-page-header, .organization-section-header { flex-direction: column; } .organization-page-header > .ui-button, .organization-section-header > .ui-button { width: 100%; } .organization-actions { align-items: stretch; } .organization-card .organization-actions > * { flex: 1 1 100%; } }
+.organization-page .organization-page-header h1 { font-size: clamp(2rem,4vw,3.25rem); line-height: 1.1; }
+.organization-card.ui-card {
+  --cover: var(--hc-cyan);
+  background: var(--cover);
+  color: var(--hc-ink);
+  border: 0;
+  padding: 1.5rem;
+}
+.organization-card:nth-child(3n+2) { --cover: var(--hc-apricot); }
+.organization-card:nth-child(3n) { --cover: var(--hc-lavender); }
+.organization-card-copy :is(h2,h3) { font-weight: 900; font-size: 1.5rem; line-height: 1.15; }
+.organization-card-copy::before {
+  content: '';
+  float: right;
+  background: url('../../assets/studio/signal.svg') center/contain no-repeat;
+  width: 3.25rem;
+  height: 3.25rem;
+  margin-left: .75rem;
+}
+.organization-card:nth-child(3n+2) .organization-card-copy::before { background-image: url('../../assets/studio/branches.svg'); }
+.organization-card:nth-child(3n) .organization-card-copy::before { background-image: url('../../assets/studio/valve.svg'); }
+.organization-card-copy p, .organization-card .ui-button { color: var(--hc-ink); }
+.organization-card .ui-button { border-color: #21193080; padding-inline: .75rem; }
+.organization-card .ui-button:enabled:hover { background: #ffffff73; border-color: var(--hc-ink); }
+.organization-card .organization-link-action { background: var(--hc-ink); color: var(--hc-color-primary); text-decoration: none; border-radius: 2rem; font-weight: 800; justify-content: center; }
+@media (max-width: 48rem) {
+  .organization-card .organization-actions > * { flex: 1 1 auto; }
+  .organization-card .organization-actions > a { flex-basis: 100%; }
+}

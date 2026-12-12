@@ -1,3 +1,4 @@
+import { ActivityPanel } from '../components/ActivityPanel'
 import { useEffect, useRef } from 'react'
 import { studentMessage } from '../../../api/studentMessage'
 import { MissionSummary } from "../components/MissionSummary"
@@ -77,22 +78,26 @@ function Mission({ missionId }: { missionId: string }) {
         </section>
       ) : (
         <div className="mission-learning-layout">
-          <div className="mission-main-column" key={current.currentActivity.id}>
-            <ActivityRenderer interactive={current.currentActivity.type === "RETRIEVAL" && current.currentActivity.content?.subtype === "MCQ"} activity={current.currentActivity} />
-            <MissionInteraction
-              activity={current.currentActivity}
-              confirmedContinue={studyMission.confirmedContinueId === current.currentActivity.id}
-              confirmedSubmission={studyMission.confirmedSubmissionId === current.currentActivity.id}
-              error={studyMission.interactionError}
-              isContinuing={studyMission.isContinuing}
-              isSubmitting={studyMission.isSubmitting}
-              interactionBlocked={studyMission.busy || studyMission.conflictStale}
-              missionStatus={current.status}
-              onContinue={() => studyMission.continueMission(current.currentActivity!.id)}
-              onRetryState={() => void mission.refetch()}
-              onSubmit={(input) => studyMission.submitResponse(current.currentActivity!.id, input)}
-              submission={studyMission.submission}
-            />
+          <div className="mission-stage" key={current.currentActivity.id}>
+            <ActivityPanel type={current.currentActivity.type} review={!!current.reviewMission}
+              outcome={studyMission.submission?.activityId === current.currentActivity.id ? studyMission.submission.outcome : undefined} />
+            <div className="mission-main-column">
+              <ActivityRenderer interactive={current.currentActivity.type === "RETRIEVAL" && current.currentActivity.content?.subtype === "MCQ"} activity={current.currentActivity} />
+              <MissionInteraction
+                activity={current.currentActivity}
+                confirmedContinue={studyMission.confirmedContinueId === current.currentActivity.id}
+                confirmedSubmission={studyMission.confirmedSubmissionId === current.currentActivity.id}
+                error={studyMission.interactionError}
+                isContinuing={studyMission.isContinuing}
+                isSubmitting={studyMission.isSubmitting}
+                interactionBlocked={studyMission.busy || studyMission.conflictStale}
+                missionStatus={current.status}
+                onContinue={() => studyMission.continueMission(current.currentActivity!.id)}
+                onRetryState={() => void mission.refetch()}
+                onSubmit={(input) => studyMission.submitResponse(current.currentActivity!.id, input)}
+                submission={studyMission.submission}
+              />
+            </div>
           </div>
           <SourcePanel
             citationPath={identifying ? undefined : `/api/study-missions/${current.id}/activities/${current.currentActivity.id}/citations/`}

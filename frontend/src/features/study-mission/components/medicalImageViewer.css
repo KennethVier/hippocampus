@@ -5,11 +5,11 @@
 .medical-image-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
 .medical-image button { min-height: 44px; }
 .medical-image figcaption { margin-block: .5rem; }
-.medical-image dialog { width: min(90vw, 70rem); max-height: 95dvh; border: 1px solid var(--hc-color-border-strong); border-radius: .5rem; }
+.medical-image dialog {  color: var(--hc-color-text); background: var(--hc-color-surface); width: min(90vw, 70rem); max-height: 95dvh; border: 1px solid var(--hc-color-border-strong); border-radius: .5rem; }
 .medical-image dialog::backdrop { background: rgb(20 30 39 / 65%); }
 .medical-image dialog .medical-image-viewport { max-height: 72dvh; }
 .medical-image-viewport { border-radius: var(--hc-radius-lg); border-color: var(--hc-color-border-strong); }
-.medical-image > div:first-child { max-width: 30rem; margin-inline: auto; }
+.medical-image > div:first-child { max-width: 22rem; margin-inline: auto; }
 .medical-image-tools { justify-content: center; }
 .medical-image-tools button {
   border: 1px solid var(--hc-color-border-strong);
@@ -23,4 +23,10 @@
 @media (max-width: 28rem) {
   .medical-image-tools { gap: .375rem; font-size: .875rem; }
   .medical-image-tools button { padding-inline: .375rem; }
+}
+@media (min-width: 60rem) {
+  .medical-image { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7rem, 33%); gap: .75rem; align-items: center; }
+  .medical-image > div:first-child { grid-row: span 2; }
+  .medical-image figcaption { align-self: end; font-size: .875rem; }
+  .medical-image > button { align-self: start; }
 }

@@ -105,6 +105,10 @@ test('authenticated learning journey, recovery and private evidence', async ({ p
   await first.check()
   await page.setViewportSize({ width: 768, height: 1024 })
   await checkPage(page)
+  await expect(first).toBeChecked()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await checkPage(page)
+  await expect(first).toBeChecked()
   await page.setViewportSize({ width, height: 800 })
   await expect(first).toBeChecked()
   let writes = 0

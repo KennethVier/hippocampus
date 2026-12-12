@@ -27,3 +27,13 @@ Status **Pending**. Record the exact published SHA, run URL, reviewer, date, env
 - At 320px, 390px, tablet and desktop, compare Home on consecutive local dates. Check a long message, a sleeping tab, midnight, reconnection and reduced motion. The message should remain secondary and should never request data or capture focus.
 - With keyboard and screen reader, expand topic observations and explanation points. Confirm limitations remain visible, the source drawer restores focus and each choice is announced once.
 - Submit a correct and incorrect answer. Confirm the evaluated result receives focus, Continue leads to a single new activity and the summary reflects the recorded outcomes. Check clinical case and task reading order and pre-feedback visual answer privacy.
+
+## Direction B manual review (pending)
+
+Record the implementation SHA, device, browser, assistive technology and findings for each check.
+
+- [ ] Compare Home, Topic, each activity, both feedback outcomes, completion, Progress and Review to the approved Direction B references. Exercise long titles and missing data.
+- [ ] At 320, 390, 768 and desktop widths, check reflow, zoom, focus visibility above the bottom navigation and access to the source drawer. Resize with an answer selected and a draft in progress.
+- [ ] Use keyboard and screen reader to select an answer. Confirm one option name, no decorative narration or answer hints, and focus on confirmed feedback. Check the figure dialog and drawer for dismissal and focus return.
+- [ ] Measure foreground, control and focus contrast on each accent and midnight surface. Check selected, error and disabled states in forced colors. Confirm reduced motion removes decorative transitions.
+- [ ] Record load, interaction and scrolling behavior on representative devices with a large authorized document. Capture real authenticated gate evidence separately from synthetic visual previews.

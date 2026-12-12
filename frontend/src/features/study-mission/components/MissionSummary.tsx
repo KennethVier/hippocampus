@@ -1,3 +1,4 @@
+import { StudioArt } from '../../../components/ui/StudioArt'
 import { studyMissionKeys } from '../queries/studyMissionQueries'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -24,15 +25,16 @@ export function MissionSummary({ id, review }: { id: string, review: boolean }) 
     queryFn: async ({ signal }) => summary.parse(await apiClient.requestJson('/api/study-missions/' + id + '/summary', { signal })),
   })
   return <section className="recap" aria-labelledby="summary-title">
+    <header><StudioArt symbol="done" />
     <h2 tabIndex={-1} id="summary-title" aria-live="polite">{review ? 'Review complete' : 'Mission complete'}</h2>
-    <p>Practice is complete. A single session cannot establish mastery.</p>
+    <p>Practice is complete. A single session cannot establish mastery.</p></header>
     <ReadState label="Mission summary" query={recap}>{data => {
       const objectives = [...new Set(data.practice.map(row => row.objective))]
       return <>
         <div className="practice-objectives"><h3>Practiced objectives</h3>
         {!objectives.length && <p>No practiced objectives were recorded.</p>}
         {objectives.map(objective => <p key={objective}>{objective}</p>)}
-        </div><h3>Evidence from this mission</h3>
+        </div><section><h3>Evidence from this mission</h3>
         <div className="recap-evidence">
         {data.practice.filter(item => item.outcome !== null).map((row, index) =>
           <p key={index} data-outcome={row.outcome} data-evidence={row.outcome === 'INCORRECT' ? 'WEAK' : undefined}>
@@ -42,10 +44,10 @@ export function MissionSummary({ id, review }: { id: string, review: boolean }) 
         {!data.practice.some(item => item.outcome) && <p>Insufficient evidence to identify strengths or weak areas.</p>}
         {objectives.filter(objective => data.practice.some(row => row.outcome) && !data.practice.some(row => row.objective === objective && row.outcome))
           .map(objective => <p key={objective}>Insufficient evidence · {objective}</p>)}
-        </div><h3>Expected reviews for this topic</h3>
+        </div></section><section><h3>Expected reviews for this topic</h3>
         {data.reviews.map((item, index) => <p key={index}>{reviewReason(item.reason)} Eligible from {new Date(item.eligibleAt).toLocaleString()}</p>)}
         {!data.reviews.length && <p>No upcoming review recorded. Check Review for new opportunities.</p>}
-        <Link className="study-link" to={'/topics/' + data.topicId}>Continue Studying</Link>
+        </section><Link className="study-link" to={'/topics/' + data.topicId}>Continue Studying</Link>
       </>
     }}</ReadState>
     <nav aria-label="After practice"><Link to="/progress">View Progress</Link>

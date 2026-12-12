@@ -1,184 +1,45 @@
 ---
-name: Contemporary Clinical
+name: Interactive Learning Studio
 colors:
-  surface: '#FFFFFF'
-  surface-dim: '#d1dce2'
-  surface-bright: '#f4faff'
-  surface-container-lowest: '#ffffff'
-  surface-container-low: '#ebf5fc'
-  surface-container: '#e5eff6'
-  surface-container-high: '#dfeaf1'
-  surface-container-highest: '#d9e4eb'
-  on-surface: '#131d22'
-  on-surface-variant: '#3f484a'
-  inverse-surface: '#283237'
-  inverse-on-surface: '#e8f2f9'
-  outline: '#70797a'
-  outline-variant: '#bfc8ca'
-  surface-tint: '#256770'
-  primary: '#00383f'
-  on-primary: '#ffffff'
-  primary-container: '#00515a'
-  on-primary-container: '#84c2cc'
-  inverse-primary: '#93d1db'
-  secondary: '#4d5a9c'
-  on-secondary: '#ffffff'
-  secondary-container: '#a8b5fd'
-  on-secondary-container: '#374485'
-  tertiary: '#452554'
-  on-tertiary: '#ffffff'
-  tertiary-container: '#5d3c6c'
-  on-tertiary-container: '#d3aae2'
-  error: '#ba1a1a'
-  on-error: '#ffffff'
-  error-container: '#ffdad6'
-  on-error-container: '#93000a'
-  primary-fixed: '#aeedf8'
-  primary-fixed-dim: '#93d1db'
-  on-primary-fixed: '#001f24'
-  on-primary-fixed-variant: '#004f57'
-  secondary-fixed: '#dee1ff'
-  secondary-fixed-dim: '#b9c3ff'
-  on-secondary-fixed: '#021356'
-  on-secondary-fixed-variant: '#354282'
-  tertiary-fixed: '#f7d9ff'
-  tertiary-fixed-dim: '#e1b8f1'
-  on-tertiary-fixed: '#2c0d3b'
-  on-tertiary-fixed-variant: '#5b3a6a'
-  background: '#F8FAFB'
-  on-background: '#131d22'
-  surface-variant: '#d9e4eb'
-  surface-secondary: '#F1F5F6'
-  border-subtle: '#E2E8F0'
-  soft-teal: '#E5F3F4'
-  soft-indigo: '#ECEEFA'
-  text-secondary: '#5C6970'
-typography:
-  display-lg:
-    fontFamily: Hanken Grotesk
-    fontSize: 48px
-    fontWeight: '700'
-    lineHeight: 56px
-    letterSpacing: -0.02em
-  display-lg-mobile:
-    fontFamily: Hanken Grotesk
-    fontSize: 32px
-    fontWeight: '700'
-    lineHeight: 40px
-    letterSpacing: -0.02em
-  headline-lg:
-    fontFamily: Hanken Grotesk
-    fontSize: 32px
-    fontWeight: '600'
-    lineHeight: 40px
-    letterSpacing: -0.01em
-  headline-md:
-    fontFamily: Hanken Grotesk
-    fontSize: 24px
-    fontWeight: '600'
-    lineHeight: 32px
-  body-lg:
-    fontFamily: Hanken Grotesk
-    fontSize: 18px
-    fontWeight: '400'
-    lineHeight: 30px
-  body-md:
-    fontFamily: Hanken Grotesk
-    fontSize: 16px
-    fontWeight: '400'
-    lineHeight: 26px
-  body-sm:
-    fontFamily: Hanken Grotesk
-    fontSize: 14px
-    fontWeight: '400'
-    lineHeight: 22px
-  label-md:
-    fontFamily: Hanken Grotesk
-    fontSize: 14px
-    fontWeight: '600'
-    lineHeight: 20px
-    letterSpacing: 0.02em
-  label-sm:
-    fontFamily: Hanken Grotesk
-    fontSize: 12px
-    fontWeight: '500'
-    lineHeight: 16px
-    letterSpacing: 0.05em
-rounded:
-  sm: 0.125rem
-  DEFAULT: 0.25rem
-  md: 0.375rem
-  lg: 0.5rem
-  xl: 0.75rem
-  full: 9999px
-spacing:
-  unit: 4px
-  gutter: 24px
-  margin-desktop: 40px
-  margin-mobile: 20px
-  section-gap: 64px
-  content-gap: 24px
-  max-width: 1120px
+  background: '#141223'
+  surface: '#242138'
+  surface-variant: '#37334b'
+  on-surface: '#faf8ff'
+  on-surface-variant: '#cec8e1'
+  outline-variant: '#504964'
+  primary: '#d5fb70'
+  on-primary: '#161123'
+  ink: '#1a1237'
+  lavender: '#b7a2ff'
+  cyan: '#80e4e4'
+  apricot: '#ffab76'
+  rose: '#ffaccf'
+  sky: '#88beff'
+  yellow: '#fff09d'
 ---
 
-## Brand & Style
+# Interactive Learning Studio
 
-The brand personality is defined as **Contemporary Academic Minimalism with Clinical Restraint**. It is engineered for high-stakes medical and scientific education, functioning as a "Precise Mentor"—sophisticated, intellectually honest, and profoundly calm.
+The product owner approved Direction B for Phase 10. This replaces Contemporary Clinical as the v1 visual identity. The [approved source, tokens, boards and prototype](https://drive.google.com/drive/folders/1Au7jA4CkX1_Qhx-iFRujbZHZ29yOUpwn) establish the visual reference. Press 2 in the downloaded interactive prototype. The numbered product documents and accepted decisions continue to govern behavior, privacy and architecture, including ADR-0012 and ADR-0018.
 
-The visual style is a deliberate hybrid of **Minimalism** and **Corporate Modernism**. It prioritizes extreme legibility and cognitive ease through expansive whitespace and a reductionist approach to containment. By stripping away traditional gamification elements like streaks, coins, or XP, the UI shifts focus from extrinsic rewards to **evidence-based learning progress**. This creates a premium, distraction-free workspace that reduces visual harshness while preserving strong readability, respecting the user's time and mental energy.
+## Visual language
 
-## Colors
+Use the shared properties in `frontend/src/styles/tokens.css` and existing UI primitives. Place light text on midnight surfaces. Reserve bright panels for the central task, activity identity and specific learning context. Use dark ink on bright surfaces, lime for actions on midnight and dark buttons on bright panels. Keep long explanations on quiet surfaces.
 
-The palette is designed for long-duration study, minimizing glare while maintaining a clear semantic hierarchy.
+Use Hanken Grotesk with heavy, tightly spaced headings, occasional italic emphasis, sentence case questions and relaxed body text. Group related content on a four-pixel spacing scale. Use generous rounded corners, pill actions, subtle dots and offset shadows on illustrated objects. Keep illustrations clear of text as titles wrap. Use decorative SVG art from the approved prototype separately from authorized educational media.
 
-- **Primary Teal (#00515a):** The lead clinical color, used for core actions, navigation, and "Strong" evidence indicators.
-- **Secondary Indigo (#4d5a9c):** Used for structural categorization and "Developing" evidence markers.
-- **Tertiary Violet (#5d3c6c):** An accent for advanced metadata or "Needs Attention" qualitative states.
-- **Neutral Foundation:** The background uses a cool-tinted white to reduce visual harshness. Surfaces are strictly white to create separation through tonal layering rather than heavy shadows.
+## Learning journey
 
-## Typography
+- Home prioritizes the current mission or quick start in lavender. Lime highlights reviews. The rose Daily Inspiration panel uses the existing 370-message local calendar rotation independently of server state. Recent topics use alternating accents without encoding mastery.
+- Topic groups subject context, mission action, mapped materials, qualitative evidence and review opportunities. Keep readiness, limitations and unavailable data explicit.
+- Use cyan for Understanding, lavender for Retrieval, sky for Connection, apricot for Application, yellow for Visual identification and rose for Reflection. Pair each color with text and a recognizable symbol. Keep one question and one response group. A selected radio shows the student's choice only.
+- Show feedback after confirmation. Preserve the submitted response, evaluated reasoning and available continuation. Completion summarizes recorded practice and future review opportunities. Keep unavailable and insufficient evidence distinct.
+- Review emphasizes reasons and availability. Progress pairs qualitative labels with accents. Use the shared dark surfaces for authentication, settings, organization, material browsing and recovery states.
 
-This system utilizes **Hanken Grotesk**, a humanist sans-serif that balances technical precision with approachable geometry. 
+The Learning Engine controls sequencing. Server responses supply state, evidence, review eligibility and source access. Never import prototype simulations, invented recommendations, avatar data or scores. Decorative art has no assessment meaning. Keep original figures clear of overlays and withhold identifying captions until authorized feedback.
 
-- **Clinical Legibility:** Body text uses a generous line-height (approx 1.6x) to prevent line-skipping during dense medical reading.
-- **Primary Reading:** The `body-lg` role is the default for core study content.
-- **Metadata & Provenance:** Labels and source citations use `label-sm`. In medical contexts, these may be set in uppercase to distinguish evidence from curriculum content.
+## Interaction and reflow
 
-## Layout & Spacing
+Use a desktop navigation rail and compact bottom navigation with persistent access to account controls. Stack mission panels at narrow widths, keep the question close to its response and expose sources in a named, dismissible drawer. Maintain a single interaction state when resizing. Allow text wrapping and enough space to scroll focused controls above fixed navigation at 320px.
 
-The layout follows a **Fixed Grid** philosophy on desktop to maintain ideal line lengths (65-75 characters) for academic retention.
-
-- **Grid:** A 12-column grid with a 1120px max-width to emphasize whitespace on large displays.
-- **Reflow:** On mobile, margins reduce to 20px and columns collapse to a single vertical stack.
-- **Rhythm:** Use `section-gap` (64px) to separate logical modules rather than nested boxes. Density is kept low to maintain "Clinical Calm." Subtle 1px dividers are preferred over complex container nesting for related information.
-
-## Elevation & Depth
-
-Hierarchy is established via **Tonal Layers** and **Low-contrast Outlines**. This minimizes the visual noise associated with traditional shadow-heavy interfaces.
-
-- **Stacking:** White surfaces sit on the cool-tinted background. Separation is achieved through 1px solid borders using `border-subtle` (#E2E8F0).
-- **Shadows:** Strictly reserved for temporary overlays (modals/dropdowns). These must be ultra-diffused and low-opacity: `0 8px 32px rgba(23, 33, 38, 0.04)`.
-- **Interactivity:** Elements do not "lift" on hover. Interaction is signaled through subtle border color transitions to Primary Teal or background shifts to Surface Secondary.
-
-## Shapes
-
-The shape language is **Soft**, utilizing a 4px base radius. This reflects a professional, structured environment suitable for surgical and clinical terminology.
-
-- **Standard Elements:** 4px radius for buttons, inputs, and small markers.
-- **Large Containers:** 8px (`rounded-lg`) for primary cards.
-- **Constraint:** Pill-shaped buttons are avoided to maintain a grounded, serious aesthetic.
-
-## Components
-
-- **Buttons:**
-  - **Primary:** Solid Primary Teal, white text, 4px radius.
-  - **Secondary:** Soft Teal surface with Primary Teal text.
-  - **Tertiary:** Ghost style with `border-subtle` and Primary Teal text.
-- **Evidence-Based Learning Progress:** Numerical progress bars and percentages are removed. Use restrained visual markers:
-  - **Strong:** Primary Teal dot or label.
-  - **Developing:** Secondary Indigo dot or label.
-  - **Needs Attention:** Tertiary Violet dot or label.
-  - **Insufficient Evidence:** Neutral/Muted border dot.
-- **Source Provenance:** A specialized medical citation component featuring a left-hand 2px Primary Teal vertical rule, `label-sm` text, and a hyperlink style for clinical references.
-- **Cards:** White surface with a 1px `border-subtle`. Internal padding must be at least 24px.
-- **Input Fields:** 1px `border-subtle` that transitions to Primary Teal on focus. No shadows or glow effects.
+Use visible focus rings, native controls, meaningful names and explicit error text. Keep decorative icons and option letters out of accessible names. Use short entrance and press transitions only when motion preferences permit. Avoid delays, looping decoration and token-by-token announcements. Verify keyboard, zoom, contrast, screen reader and reduced-motion behavior with the [Phase 10 gate](../testing/phase-10-ux-gate.md).

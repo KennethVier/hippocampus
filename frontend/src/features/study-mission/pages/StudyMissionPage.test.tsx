@@ -188,6 +188,8 @@ describe('StudyMissionPage', () => {
     renderMission()
 
     const option = await screen.findByRole('radio', { name: 'Increased stroke volume' })
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(option).toHaveAccessibleName('Increased stroke volume')
     expect(screen.getAllByText('Increased stroke volume')).toHaveLength(1)
     expect(screen.queryByText(submission.feedback)).toBeNull()
     fireEvent.click(option)
@@ -196,6 +198,7 @@ describe('StudyMissionPage', () => {
 
     await waitFor(() => expect(submit).toHaveBeenCalledWith(missionId, retrievalMission.currentActivity!.id, { selectedOption: 'option-b' }))
     expect(await screen.findByText(submission.feedback)).toBeInTheDocument()
+    expect(screen.getByText(submission.feedback).closest('[role="status"]')).toHaveFocus()
     expect(screen.getByText('Correct')).toBeInTheDocument()
   })
 

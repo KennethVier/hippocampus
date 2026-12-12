@@ -1,3 +1,4 @@
+import { StudioArt } from "../../components/ui/StudioArt"
 import { studentMessage } from "../../api/studentMessage"
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
@@ -86,6 +87,7 @@ export function ReviewPage() {
   return (
     <section className="review-page" aria-labelledby="review-title">
       <header className="review-header">
+        <StudioArt symbol="Review" />
         <div><h1 id="review-title">Review</h1><p>See what to revisit and why.</p></div>
         <Button variant="secondary" disabled={busy} onClick={checkForReviews}>
           {checking ? 'Checking…' : 'Check for reviews'}

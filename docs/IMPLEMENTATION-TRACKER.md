@@ -2528,6 +2528,8 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 # Phase 10 — Complete Student Learning Experience
 
+The approved [Interactive Learning Studio](design/DESIGN.md) visual update spans the existing Phase 10 flows. Product owner visual approval and gate evidence remain pending.
+
 **Primary goal:** All core capabilities form one accessible, responsive, guided student experience.
 
 **Implementation items:** 10

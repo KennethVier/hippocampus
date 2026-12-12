@@ -42,3 +42,16 @@
 .source-browser button[aria-expanded]::before { content: ''; display: inline-block; border: .35rem solid transparent; border-left-color: currentColor; }
 .source-browser button[aria-expanded=true]::before { transform: rotate(90deg); }
 .source-browser a { display: inline-block; padding-block: .5rem; }
+.materials-page, .materials-section, .material-upload { grid-template-columns: minmax(0,1fr); }
+.materials-header, .material-processing-panel, .source-browser { border-radius: var(--hc-radius-xl); padding: clamp(1rem,3vw,2rem); background: var(--hc-color-surface); }
+.materials-header { background: var(--hc-dots),var(--hc-lavender); color: var(--hc-ink); }
+.materials-header :is(.materials-eyebrow, .ui-button-tertiary) { color: inherit; }
+.materials-header .ui-button { background: var(--hc-ink); color: var(--hc-color-primary); }
+.materials-header .ui-button:enabled:hover { background: var(--hc-color-surface-secondary); color: var(--hc-color-text); }
+.material-card.ui-card { border: 0; border-top: .5rem solid var(--hc-cyan); }
+.material-card:nth-child(3n+2) { border-top-color: var(--hc-apricot); }
+.material-card:nth-child(3n) { border-top-color: var(--hc-rose); }
+.material-drop-zone { background: var(--hc-color-soft-indigo); border-color: var(--hc-color-secondary); }
+.material-drop-zone input::file-selector-button { padding: .75rem 1rem; border: none; border-radius: 2rem; background: var(--hc-color-primary); color: var(--hc-ink); font-weight: 700; cursor: pointer; }
+.source-browser :is(button, a) { overflow-wrap: anywhere; }
+.source-browser select { width: 100%; }
