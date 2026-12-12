@@ -16,11 +16,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.hippocampus.bootstrap.ActivityEvidenceRetrievalOptions;
 import com.hippocampus.bootstrap.LearningActivityEvidenceAdapter;
+import com.hippocampus.materials.application.ReviewFigureInterpretation;
+import com.hippocampus.materials.infrastructure.persistence.JdbcFigureApprovalRepository;
+import com.hippocampus.materials.port.FigureApprovalRepository.Review;
+import com.hippocampus.testing.EvidenceImageFixture;
+import com.hippocampus.testing.FigureOperatorFixture;
 import com.hippocampus.identity.infrastructure.security.HippocampusPrincipal;
 import com.hippocampus.learning.domain.LearningActionConstraints;
 import com.hippocampus.learning.domain.LearningActionType;
@@ -64,6 +70,7 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
     private static final String BASELINE_PATH = "/rag/golden-retrieval/v1/baseline.json";
     private static final int SEARCH_LIMIT = 10;
 
+    private final byte[] radialPng = EvidenceImageFixture.imageBytes("png", 32);
     private ConfigurableApplicationContext context;
     private JdbcClient jdbc;
     private GoldenRetrievalDataset dataset;
@@ -110,7 +117,11 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
         UUID radialChunkId = seeder.deriveUuid("chunk", "chunk-radial-1");
         UUID radialNodeId = seeder.deriveUuid("node", "node-radial-nerve");
         UUID anatomyVersionId = seeder.deriveUuid("version", "ver-anatomy-1");
-        UUID visualId = insertLinkedVisual("phase4-radial-supported", anatomyVersionId, radialNodeId, radialChunkId, 20,
+        jdbc.sql("UPDATE materials SET status='READY' WHERE active_version_id=? AND user_id=?")
+                .param(anatomyVersionId).param(ownerId).update();
+        jdbc.sql("UPDATE material_versions SET processing_status='READY' WHERE id=?")
+                .param(anatomyVersionId).update();
+        UUID visualId = insertLinkedVisual("phase4-radial-supported", anatomyVersionId, radialNodeId, radialChunkId, 10,
                 "Synthetic radial nerve diagram", "Radial nerve and wrist extension", "SUPPORTED");
         insertLinkedVisual("median-distractor", anatomyVersionId, radialNodeId, radialChunkId, 10,
                 "Synthetic median nerve diagram", "Median nerve injury and wrist extension findings", "SUPPORTED");
@@ -246,8 +257,12 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
 
         ActivityEvidencePort.Evidence textOnly = adapter.retrieve(
                 activityRequest(missionId, topicId, frozenSources, objective, false));
-        ActivityEvidencePort.Evidence visual = adapter.retrieve(
-                activityRequest(missionId, topicId, frozenSources, objective, true));
+        var request = activityRequest(missionId, topicId, frozenSources, objective, true);
+        assertThat(adapter.retrieve(request).sourceReferenceIds()).containsExactlyInAnyOrderElementsOf(textOnly.sourceReferenceIds());
+        approveRadialFigure(visualReference, objective.conceptKey());
+        ActivityEvidencePort.Evidence visual = adapter.retrieve(request);
+        assertThat(adapter.retrieve(activityRequest(missionId, topicId, frozenSources, objective, false))
+                .sourceReferenceIds()).containsExactlyInAnyOrderElementsOf(textOnly.sourceReferenceIds());
 
         assertThat(textOnly.sourceReferenceIds()).isNotEmpty();
         ResolveSourceReference resolver = context.getBean(ResolveSourceReference.class);
@@ -259,6 +274,21 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
         assertThat(visual.sourceReferenceIds()).containsAll(textOnly.sourceReferenceIds())
                 .contains(visualReference.sourceReferenceId())
                 .hasSize(textOnly.sourceReferenceIds().size() + 1);
+    }
+
+    private void approveRadialFigure(SourceReference source, String target) {
+        String login = "golden_reviewer_" + UUID.randomUUID().toString().replace("-", "");
+        String password = UUID.randomUUID().toString();
+        FigureOperatorFixture.provision(jdbc, login, password);
+        var reviewer = JdbcClient.create(new DriverManagerDataSource(postgresJdbcUrl(), login, password));
+        var operator = new ReviewFigureInterpretation(new JdbcFigureApprovalRepository(reviewer),
+                () -> EvidenceImageFixture.storage(radialPng));
+        UUID chunk = seeder.deriveUuid("chunk", "chunk-radial-1");
+        String contextHash = reviewer.sql("SELECT context_hash FROM figure_review_sources WHERE visual_id=? AND chunk_id=?")
+                .param(source.visualAssetId()).param(chunk).query(String.class).single();
+        operator.approve(new Review(ownerId, source.materialId(), source.materialVersionId(), source.visualAssetId(),
+                chunk, EvidenceImageFixture.storedImage(radialPng).contentHash(), contextHash, target,
+                "Synthetic retrieval fixture for the radial nerve on page 10."));
     }
 
     private ActivityEvidencePort.Request activityRequest(
@@ -323,6 +353,9 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
             String key, UUID versionId, UUID nodeId, UUID chunkId, int page,
             String caption, String nearbyText, String status) {
         UUID visualId = seeder.deriveUuid("visual", key);
+        boolean radial = key.equals("phase4-radial-supported");
+        byte[] png = radial ? radialPng : EvidenceImageFixture.imageBytes("png", 1 + Math.floorMod(visualId.hashCode(), 1024));
+        String storageKey = radial ? EvidenceImageFixture.STORAGE_KEY.value() : "private/phase4-gate/" + visualId;
         jdbc.sql("""
                 INSERT INTO visual_assets(
                     id,material_version_id,document_node_id,page_number,storage_key,visual_type,
@@ -330,9 +363,9 @@ class Phase4RetrievalGateIntegrationTests extends PostgresIntegrationTestSupport
                 VALUES (:id,:version,:node,:page,:storage,'ANATOMY_DIAGRAM',
                         :caption,:nearby,:status,:hash,CURRENT_TIMESTAMP)
                 """).param("id", visualId).param("version", versionId).param("node", nodeId)
-                .param("page", page).param("storage", "private/phase4-gate/" + visualId)
+                .param("page", page).param("storage", storageKey)
                 .param("caption", caption).param("nearby", nearbyText).param("status", status)
-                .param("hash", visualId.toString()).update();
+                .param("hash", EvidenceImageFixture.storedImage(png).contentHash()).update();
         jdbc.sql("""
                 INSERT INTO chunk_visual_links(
                     chunk_id,visual_asset_id,material_version_id,relationship_type)

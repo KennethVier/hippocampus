@@ -35,6 +35,7 @@ import com.hippocampus.materials.application.ClaimNextProcessingJob;
 import com.hippocampus.materials.application.ExecuteClaimedProcessingJob;
 import com.hippocampus.materials.port.BinaryObjectKey;
 import com.hippocampus.materials.port.BinaryObjectStore;
+import com.hippocampus.testing.FigureOperatorFixture;
 import com.hippocampus.testing.security.OwnershipTestUser;
 
 record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, Scope scope, OwnershipTestUser other,
@@ -47,28 +48,13 @@ record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, 
         var scope = ReviewQueuePostgresIntegrationTests.topic(jdbc, users.userA(), "Cardiac anatomy");
         String operatorLogin = "phase9_reviewer_" + UUID.randomUUID().toString().replace("-", "");
         String password = UUID.randomUUID().toString();
-        provisionFixtureOperator(jdbc, operatorLogin, password);
+        FigureOperatorFixture.provision(jdbc, operatorLogin, password);
         var db = new DriverManagerDataSource(context.getEnvironment().getRequiredProperty("spring.datasource.url"),
                 operatorLogin, password);
         var operator = new ReviewFigureInterpretation(new JdbcFigureApprovalRepository(JdbcClient.create(db)),
                 () -> context.getBean(BinaryObjectStore.class));
         return new Phase9Scenario(context, jdbc, ReviewQueuePostgresIntegrationTests.mvc(context), scope, users.userB(),
                 operator, operatorLogin);
-    }
-
-    private static void provisionFixtureOperator(JdbcClient jdbc, String operatorLogin, String password) {
-        // This isolated Testcontainers cluster owns its roles. Production migrations grant no membership.
-        jdbc.sql("""
-                DO $$ BEGIN
-                    IF to_regrole('hippocampus_figure_operator') IS NULL THEN
-                        CREATE ROLE hippocampus_figure_operator NOLOGIN;
-                    END IF;
-                END $$
-                """).update();
-        jdbc.sql("CREATE ROLE " + operatorLogin + " LOGIN PASSWORD '" + password + "' IN ROLE hippocampus_figure_operator").update();
-        jdbc.sql("GRANT USAGE ON SCHEMA public TO hippocampus_figure_operator").update();
-        jdbc.sql("GRANT SELECT ON figure_review_sources TO hippocampus_figure_operator").update();
-        jdbc.sql("GRANT EXECUTE ON FUNCTION record_figure_approval(uuid,uuid,uuid,uuid,uuid,text,text,text,text), revoke_figure_approval(uuid,uuid) TO hippocampus_figure_operator").update();
     }
 
     // Independent fixture for exercising downstream behavior with an already-active library source.
