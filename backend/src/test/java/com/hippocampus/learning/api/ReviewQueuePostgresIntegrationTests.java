@@ -256,6 +256,12 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
             jdbc.sql("ALTER TABLE review_records DROP CONSTRAINT reject_start").update();
 
             UUID missionId = start(mvc, context, scope.user(), reviewId);
+            var frozen = mission(context, scope, missionId).materials().getFirst();
+            mvc.perform(post("/api/topics/" + scope.topicId() + "/study-mission")
+                    .with(authenticatedAs(scope.user())).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                    {"objective":"Review Renal physiology","minutes":30,"materialId":"%s","versionId":"%s"}
+                    """.formatted(frozen.materialId(), frozen.materialVersionId()))).andExpect(status().isConflict());
             UUID retrieval = mission(context, scope, missionId).currentActivityId();
             var answer = post("/api/study-missions/{id}/activities/{activity}/responses", missionId, retrieval)
                     .with(authenticatedAs(scope.user())).with(csrf()).contentType(MediaType.APPLICATION_JSON)

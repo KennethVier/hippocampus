@@ -1,0 +1,7 @@
+<svg aria-hidden="true" class="motif" viewBox="0 0 140 130" xmlns="http://www.w3.org/2000/svg">
+<g stroke="#201934" stroke-width="4" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="70" cy="65" r="43"/>
+<circle cx="70" cy="65" r="51" stroke-dasharray="1 6"/>
+<path d="M0 66h40l8-12 10 25 12-51 12 68 12-31h40"/>
+</g>
+</svg>

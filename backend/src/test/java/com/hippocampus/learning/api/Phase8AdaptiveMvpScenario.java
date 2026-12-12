@@ -96,7 +96,13 @@ record Phase8AdaptiveMvpScenario(ApplicationContext context, MockMvc mvc, JdbcCl
                 .containsExactlyInAnyOrderElementsOf(evidenceBeforeRejection);
         assertThat(mission(context, scope, initialId)).isEqualTo(missionBeforeRejection);
         Instant missedAt = clock.instant();
+        mvc.perform(get("/api/study-missions/{id}", initialId).with(authenticatedAs(scope.user())))
+                .andExpect(jsonPath("$.currentActivity.recordedAnswer").doesNotExist());
         answer(mvc, scope, initialId, application, "B", "INCORRECT");
+        mvc.perform(get("/api/study-missions/{id}", initialId).with(authenticatedAs(scope.user())))
+                .andExpect(jsonPath("$.currentActivity.recordedAnswer.optionId").value("B"))
+                .andExpect(jsonPath("$.currentActivity.recordedAnswer.outcome").value("INCORRECT"))
+                .andExpect(jsonPath("$.currentActivity.recordedAnswer.feedback").value("The source supports the first answer."));
         mvc.perform(response(scope, initialId, application.id(), "B")).andExpect(status().isConflict());
         var weak = evidence(context, scope).stream()
                 .filter(row -> row.projectionKey().dimension() == EvidenceDimension.APPLICATION).findFirst().orElseThrow();

@@ -193,6 +193,13 @@ class HippocampusArchitectureTests {
     }
 
     @Test
+    void materialsCannotCallLearningApplicationServices() {
+        noClasses().that().resideInAPackage(BASE_PACKAGE + ".materials..")
+                .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + ".learning.application..")
+                .check(PRODUCTION_CLASSES);
+    }
+
+    @Test
     void materialsOwnsCanonicalSourceReferencesWithoutDependingOnRag() {
         MATERIALS_OWNS_SOURCE_REFERENCES_RULE.check(PRODUCTION_CLASSES);
     }

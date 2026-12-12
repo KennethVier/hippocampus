@@ -1,3 +1,7 @@
+import { ActivityPanel } from '../components/ActivityPanel'
+import { useEffect, useRef } from 'react'
+import { studentMessage } from '../../../api/studentMessage'
+import { MissionSummary } from "../components/MissionSummary"
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
 import { ApiError } from '../../../api/apiClient'
@@ -12,19 +16,34 @@ import '../studyMission.css'
 export function StudyMissionPage() {
   const rawMissionId = useParams().missionId
   const missionId = rawMissionId && z.uuid().safeParse(rawMissionId).success ? rawMissionId : null
-  const studyMission = useStudyMission(missionId ?? '')
+  return missionId ? <Mission key={missionId} missionId={missionId} /> : <UnavailableMission />
+}
+
+function Mission({ missionId }: { missionId: string }) {
+  const studyMission = useStudyMission(missionId)
   const { mission } = studyMission
 
-  if (missionId === null) return <UnavailableMission />
+  const currentId = mission.data?.currentActivity?.id
+  const previousId = useRef<string | undefined>(undefined)
+  const region = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (previousId.current && currentId !== previousId.current) {
+      region.current?.querySelector<HTMLElement>('.mission-activity h2, #summary-title')?.focus()
+    }
+    previousId.current = currentId
+  }, [currentId, mission.data?.status])
+
   if (mission.isPending) return <MissionLoading />
   if (mission.data === undefined) {
     if (isMissingMission(mission.error)) return <UnavailableMission />
-    return <ErrorState title="Study mission could not be loaded" description="Try again when you are ready." action={<Button onClick={() => void mission.refetch()}>Try again</Button>} />
+    return <ErrorState title="Study mission could not be loaded" description={studentMessage(mission.error, 'Try again when you are ready.')} action={<Button onClick={() => void mission.refetch()}>Try again</Button>} />
   }
 
   const current = mission.data
+  const activity = current.currentActivity
+  const identifying = activity?.type === 'VISUAL' && activity.status !== 'COMPLETED'
   return (
-    <section aria-labelledby="study-mission-title" className="study-mission-page">
+    <section ref={region} aria-labelledby="study-mission-title" className="study-mission-page">
       <header className="mission-header">
         <div>
           <p className="mission-eyebrow">Focused study</p>
@@ -36,51 +55,54 @@ export function StudyMissionPage() {
             <div><dt>Status</dt><dd>{displayLabel(current.status)}</dd></div>
           </dl>
           <MissionTimer availableTimeMinutes={current.availableTimeMinutes} status={current.status} />
-          {current.status === 'ACTIVE' ? <Button disabled={studyMission.isPausing || studyMission.isResuming || studyMission.conflictStale} onClick={studyMission.pause} variant="secondary">{studyMission.isPausing ? 'Pausing…' : 'Pause'}</Button> : null}
-          {current.status === 'PAUSED' ? <Button disabled={studyMission.isPausing || studyMission.isResuming || studyMission.conflictStale} onClick={studyMission.resume}>{studyMission.isResuming ? 'Resuming…' : 'Resume'}</Button> : null}
+          {current.status === 'ACTIVE' ? <Button disabled={studyMission.busy || studyMission.conflictStale} onClick={studyMission.pause} variant="secondary">{studyMission.isPausing ? 'Pausing…' : 'Pause'}</Button> : null}
+          {current.status === 'PAUSED' ? <Button disabled={studyMission.busy || studyMission.conflictStale} onClick={studyMission.resume}>{studyMission.isResuming ? 'Resuming…' : 'Resume'}</Button> : null}
         </div>
       </header>
 
       {studyMission.notice ? <div className="mission-conflict" role="status"><span>{studyMission.notice}</span><Button onClick={studyMission.dismissNotice} variant="tertiary">Dismiss</Button></div> : null}
       {studyMission.conflictReloadFailed ? <div className="mission-refetch-error" role="alert"><span>{studyMission.conflictReloadMessage}</span><Button disabled={studyMission.isReloadingConflict} onClick={() => void studyMission.reloadMissionState()} variant="secondary">{studyMission.isReloadingConflict ? 'Reloading…' : 'Reload mission state'}</Button></div> : null}
-      {mission.isError && mission.data !== undefined && !studyMission.conflictStale ? <div className="mission-refetch-error" role="alert"><span>The latest mission state could not be loaded.</span><Button onClick={() => void mission.refetch()} variant="secondary">Try again</Button></div> : null}
+      {mission.isError && mission.data !== undefined && !studyMission.conflictStale ? <div className="mission-refetch-error" role="alert"><span>{studentMessage(mission.error, 'The latest mission state could not be loaded.')}</span><Button onClick={() => void mission.refetch()} variant="secondary">Try again</Button></div> : null}
 
-      {current.reviewMission && current.status === 'COMPLETED' ? (
-        <section className="mission-empty" aria-labelledby="review-complete-heading">
-          <h2 id="review-complete-heading">Review complete</h2>
-          <p>Your review activity has been recorded.</p>
-          <Link to="/review">Back to Review</Link>
-        </section>
-      ) : current.currentActivity === null ? (
+      {current.status === "COMPLETED" ? <MissionSummary id={current.id} review={!!current.reviewMission} />
+        : current.status === "STOPPED" ? <section><h2>Mission stopped</h2><Link to="/home">Return home</Link></section>
+        : current.currentActivity === null ? (
         <section className="mission-empty" aria-labelledby="mission-empty-heading">
           <p className="mission-eyebrow">Current learning activity</p>
           <h2 id="mission-empty-heading">No activity is available right now</h2>
           <p>This mission has no current activity to present.</p>
           {current.status === 'ACTIVE' && !current.reviewMission &&
-            <Button disabled={studyMission.isPreparing} onClick={() => studyMission.prepare()}>Prepare activity</Button>}
+            <Button disabled={studyMission.busy || studyMission.conflictStale} onClick={() => studyMission.prepare()}>Prepare activity</Button>}
+          {current.reviewMission && <Link to="/review">Check review preparation</Link>}
           {studyMission.interactionError && <p role="alert">{studyMission.interactionError}</p>}
         </section>
       ) : (
         <div className="mission-learning-layout">
-          <div className="mission-main-column">
-            <ActivityRenderer activity={current.currentActivity} />
-            <MissionInteraction
-              activity={current.currentActivity}
-              confirmedContinue={studyMission.confirmedContinueId === current.currentActivity.id}
-              confirmedSubmission={studyMission.confirmedSubmissionId === current.currentActivity.id}
-              error={studyMission.interactionError}
-              isContinuing={studyMission.isContinuing}
-              isSubmitting={studyMission.isSubmitting}
-              interactionBlocked={studyMission.conflictStale}
-              key={current.currentActivity.id}
-              missionStatus={current.status}
-              onContinue={() => studyMission.continueMission(current.currentActivity!.id)}
-              onRetryState={() => void mission.refetch()}
-              onSubmit={(input) => studyMission.submitResponse(current.currentActivity!.id, input)}
-              submission={studyMission.submission}
-            />
+          <div className="mission-stage" key={current.currentActivity.id}>
+            <ActivityPanel type={current.currentActivity.type} review={!!current.reviewMission}
+              outcome={studyMission.submission?.activityId === current.currentActivity.id ? studyMission.submission.outcome : current.currentActivity.recordedAnswer?.outcome} />
+            <div className="mission-main-column">
+              <ActivityRenderer interactive={current.currentActivity.type === "RETRIEVAL" && current.currentActivity.content?.subtype === "MCQ"} activity={current.currentActivity} />
+              <MissionInteraction
+                activity={current.currentActivity}
+                confirmedContinue={studyMission.confirmedContinueId === current.currentActivity.id}
+                confirmedSubmission={studyMission.confirmedSubmissionId === current.currentActivity.id}
+                error={studyMission.interactionError}
+                isContinuing={studyMission.isContinuing}
+                isSubmitting={studyMission.isSubmitting}
+                interactionBlocked={studyMission.busy || studyMission.conflictStale}
+                missionStatus={current.status}
+                onContinue={() => studyMission.continueMission(current.currentActivity!.id)}
+                onRetryState={() => void mission.refetch()}
+                onSubmit={(input) => studyMission.submitResponse(current.currentActivity!.id, input)}
+                submission={studyMission.submission}
+              />
+            </div>
           </div>
-          <SourcePanel sources={current.currentActivity.sources} />
+          <SourcePanel
+            citationPath={identifying ? undefined : `/api/study-missions/${current.id}/activities/${current.currentActivity.id}/citations/`}
+            sources={identifying ? current.currentActivity.sources.map(source => ({ ...source, displayLabel: null })) : current.currentActivity.sources}
+          />
         </div>
       )}
     </section>

@@ -33,13 +33,15 @@ public record StudyMissionResponse(
             String difficulty,
             String classification,
             Object content,
-            List<SourcePresentationResponse> sources) {
+            List<SourcePresentationResponse> sources,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            GetStudyMissionUseCase.RecordedAnswer recordedAnswer) {
 
         static CurrentActivityResponse from(GetStudyMissionUseCase.CurrentActivity activity) {
             return new CurrentActivityResponse(
                     activity.id(), activity.type(), activity.status(), activity.difficulty(),
                     activity.classification(), content(activity.content()),
-                    activity.sources().stream().map(SourcePresentationResponse::from).toList());
+                    activity.sources().stream().map(SourcePresentationResponse::from).toList(), activity.recordedAnswer());
         }
 
         private static Object content(GetStudyMissionUseCase.Content content) {

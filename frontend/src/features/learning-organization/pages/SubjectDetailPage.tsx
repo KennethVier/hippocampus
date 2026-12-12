@@ -1,3 +1,4 @@
+import { studentMessage } from '../../../api/studentMessage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -78,7 +79,7 @@ export function SubjectDetailPage() {
 
   if (subjectId === null || isCode(subject.error, 'SUBJECT_NOT_FOUND')) return <UnavailableSubject />
   if (subject.isPending) return <section className="organization-page"><Skeleton label="Loading Subject" /><Skeleton /></section>
-  if (subject.isError) return <ErrorState title="Subject could not be loaded" description="Try again when you are ready." action={<Button onClick={() => void subject.refetch()}>Try again</Button>} />
+  if (subject.isError) return <ErrorState title="Subject could not be loaded" description={studentMessage(subject.error, 'Try again when you are ready.')} action={<Button onClick={() => void subject.refetch()}>Try again</Button>} />
 
   const current = subject.data
   const archived = current.status === 'ARCHIVED'
@@ -95,9 +96,9 @@ export function SubjectDetailPage() {
         <section className="organization-section" aria-labelledby="topics-title">
           <div className="organization-section-header"><div><h2 id="topics-title">Topics</h2><p>Organize the areas you want to study within this Subject.</p></div><Button onClick={() => { createTopicMutation.reset(); setTopicForm('create') }}>Create Topic</Button></div>
           {topics.isPending ? <div className="organization-grid" aria-label="Loading Topics"><Skeleton label="Loading Topics" /><Skeleton /></div> : null}
-          {topics.isError ? <ErrorState title="Topics could not be loaded" description="Try again when you are ready." action={<Button onClick={() => void topics.refetch()}>Try again</Button>} /> : null}
-          {topics.data?.items.length === 0 ? <EmptyState title="No Topics yet" description="Create a Topic to organize what you want to study." action={<Button onClick={() => { createTopicMutation.reset(); setTopicForm('create') }}>Create Topic</Button>} /> : null}
-          {topics.data?.items.length ? <div className="organization-grid">{topics.data.items.map((topic) => <OrganizationCard key={topic.id} kind="Topic" name={topic.name} description={topic.description} headingLevel={3} onEdit={() => { updateTopicMutation.reset(); setTopicForm(topic) }} onArchive={() => { archiveTopicMutation.reset(); setTopicArchive(topic) }} />)}</div> : null}
+          {topics.isError ? <ErrorState title="Topics could not be loaded" description={studentMessage(topics.error, 'Try again when you are ready.')} action={<Button onClick={() => void topics.refetch()}>Try again</Button>} /> : null}
+          {!topics.isError && topics.data?.items.length === 0 ? <EmptyState title="No Topics yet" description="Create a Topic to organize what you want to study." action={<Button onClick={() => { createTopicMutation.reset(); setTopicForm('create') }}>Create Topic</Button>} /> : null}
+          {topics.data?.items.length ? <div className="organization-grid">{topics.data.items.map((topic) => <OrganizationCard key={topic.id} kind="Topic" detailPath={'/topics/' + topic.id} name={topic.name} description={topic.description} headingLevel={3} onEdit={() => { updateTopicMutation.reset(); setTopicForm(topic) }} onArchive={() => { archiveTopicMutation.reset(); setTopicArchive(topic) }} />)}</div> : null}
           {topics.data ? <OrganizationPagination page={page} totalPages={topics.data.totalPages} onPage={(next) => setParams({ topicsPage: String(next) })} /> : null}
         </section>
       )}

@@ -1,3 +1,6 @@
+import { StudioIcon } from '../../components/ui/StudioArt'
+import { useEffect } from "react"
+import { useLocation } from "react-router"
 import { Link, NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
@@ -18,8 +21,11 @@ const primaryNavigation = [
 
 export function AuthPlaceholderLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => { document.getElementById("main-content")?.focus() }, [pathname])
   const queryClient = useQueryClient()
   const logoutMutation = useMutation({
+    mutationKey: ["auth", "logout"],
     mutationFn: logout,
     onSuccess: async () => {
       await clearPrivateClientState(queryClient)
@@ -35,7 +41,10 @@ export function AuthPlaceholderLayout() {
 
       <header className="app-header">
         <Link className="product-link" to="/home">
-          Hippocampus
+          <svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36" fill="currentColor">
+            <path d="M4 7q0-4 4-4h6v11l4 5 4-5V3h6q4 0 4 4v22q0 4-4 4h-6v-9l-4-5-4 5v9H8q-4 0-4-4Z" />
+          </svg>
+          <span>Hippocampus</span>
         </Link>
         <div className="header-actions">
           <Link to="/settings">Settings</Link>
@@ -56,7 +65,7 @@ export function AuthPlaceholderLayout() {
                   }
                   to={to}
                 >
-                  {label}
+                  <StudioIcon name={label} />{label}
                 </NavLink>
               </li>
             ))}

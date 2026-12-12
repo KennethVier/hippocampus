@@ -117,6 +117,22 @@ public class StartStudyMissionUseCase {
         return create(ownerId, command, conceptKey, displayName, sourceResolution, null);
     }
 
+    boolean matchesLaunch(UUID owner, UUID id, UUID topic, String objective, int minutes,
+                          UUID material, UUID version, UUID node) {
+        var existing = missions.findOwnedByIdForUpdate(id, owner).orElseThrow(TopicFailures::notFound);
+        if (!existing.topicId().equals(topic) || existing.subtopicId() != null || existing.reviewRecordId() != null
+                || (existing.status() != StudyMissionStatus.ACTIVE && existing.status() != StudyMissionStatus.PAUSED)
+                || existing.groundingMode() != StudyMissionGroundingMode.STRICT_SOURCE
+                || !Objects.equals(existing.availableTimeMinutes(), minutes) || existing.objectives().size() != 1
+                || existing.objectives().getFirst().visualIdentificationRequired()
+                || !existing.objectives().getFirst().objectiveText().equals(objective)
+                || existing.materials().size() != 1) return false;
+        var scope = existing.materials().getFirst();
+        if (!scope.materialId().equals(material) || !scope.materialVersionId().equals(version)
+                || !Objects.equals(scope.documentNodeId(), node)) return false;
+        return sourceCatalog.resolveFrozen(existing).isPresent();
+    }
+
     Result startReview(ReviewRecord review) {
         UUID ownerId = currentUser.authenticatedUser().userId();
         var target = review.target();
@@ -286,7 +302,7 @@ public class StartStudyMissionUseCase {
         };
     }
 
-    private static ApplicationNotFoundException sourceNotFound() {
+    static ApplicationNotFoundException sourceNotFound() {
         return new ApplicationNotFoundException(
                 SOURCE_NOT_FOUND,
                 "A selected mission source was not found or is not available.");

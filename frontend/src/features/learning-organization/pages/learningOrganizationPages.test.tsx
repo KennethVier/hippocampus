@@ -115,12 +115,12 @@ describe('Subject detail', () => {
     expect(screen.queryByText(/Study Mission/i)).not.toBeInTheDocument()
   })
 
-  it('renders active Topics as subordinate headings without linking to a Topic workspace', async () => {
+  it('renders active Topics with subordinate headings and links to their workspaces', async () => {
     vi.spyOn(api, 'getSubject').mockResolvedValue(subject)
     vi.spyOn(api, 'listTopics').mockResolvedValue({ items: [topic], page: 0, size: 12, totalElements: 1, totalPages: 1 })
     renderAt(`/subjects/${subject.id}`, true)
     expect(await screen.findByRole('heading', { level: 3, name: 'Thorax' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: /Thorax|Open Topic/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Topic' })).toHaveAttribute('href', `/topics/${topic.id}`)
   })
 
   it('archives a Topic only after confirmation', async () => {

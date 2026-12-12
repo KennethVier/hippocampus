@@ -69,10 +69,10 @@ describe('App', () => {
     ['/review', 'Review'],
     ['/progress', 'Progress'],
     ['/settings', 'Settings'],
-  ])('resolves documented route %s', (path, heading) => {
+  ])('resolves documented route %s', async (path, heading) => {
     renderRoute(path)
 
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: heading })).toBeInTheDocument()
     expect(screen.getByRole('main')).toBeInTheDocument()
   })
 

@@ -50,3 +50,16 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   }
   return result.data
 }
+export function reviewReason(code: string) {
+  switch (code) {
+    case 'RECENT_INCORRECT': return 'A recent response was incorrect.'
+    case 'WEAK_EVIDENCE': return 'Your learning evidence for this area is weak.'
+    case 'DEVELOPING_EVIDENCE': return 'Your learning evidence for this area is still developing.'
+    case 'SPACED_RETENTION': return 'It is time to check what you remember.'
+    default: return 'The review reason is unavailable.'
+  }
+}
+
+export async function listDueReviews(signal: AbortSignal) {
+  return parse(dueReviewsSchema, await apiClient.requestJson('/api/reviews', { signal }))
+}
