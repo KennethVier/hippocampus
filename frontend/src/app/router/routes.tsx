@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { Skeleton } from '../../components/ui'
 import { WorkspacePage } from "../../features/workspace/WorkspacePage"
 import { Navigate, type RouteObject } from 'react-router'
@@ -11,13 +11,10 @@ import { SubjectsPage } from '../../features/learning-organization/pages/Subject
 import { MaterialsPage } from '../../features/materials/pages/MaterialsPage'
 import { ProgressPage } from '../../features/progress/ProgressPage'
 import { ReviewPage } from '../../features/review/ReviewPage'
+import { MaterialDetailPage, StudyMissionPage } from './LazyRoutePages'
 import { NotFoundPage } from './NotFoundPage'
 import { RouteErrorBoundary } from './RouteErrorBoundary'
 import { RoutePlaceholder } from './RoutePlaceholder'
-
-const StudyMissionPage = lazy(() => import('../../features/study-mission/pages/StudyMissionPage').then(module => ({ default: module.StudyMissionPage })))
-
-const MaterialDetailPage = lazy(() => import('../../features/materials/pages/MaterialDetailPage').then(module => ({ default: module.MaterialDetailPage })))
 
 export const appRoutes = [
   { path: '/login', element: <LoginPage /> },
