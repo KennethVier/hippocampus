@@ -41,11 +41,14 @@ public final class JdbcMissionFigureRepository implements MissionFigureRepositor
                 JOIN material_versions mv ON mv.id = m.active_version_id AND mv.material_id = m.id
                     AND mv.processing_status IN ('READY','PARTIALLY_READY')
                 JOIN visual_assets v ON v.id = sr.visual_asset_id AND v.id::text = g.content_payload->>'visualId'
-                    AND v.material_version_id = mv.id AND v.interpretation_status = 'SUPPORTED'
+                    AND v.material_version_id = mv.id
                     AND v.document_node_id IS NOT DISTINCT FROM sr.document_node_id AND v.page_number = sr.page_number
+                JOIN current_figure_approvals approval ON approval.visual_id = v.id
+                    AND approval.id::text = g.content_payload->>'figureApprovalId'
+                    AND approval.target = obj.display_name AND approval.owner_id = sm.user_id
                 WHERE sm.user_id = :owner AND sm.id = :mission AND a.id = :activity
                     AND a.activity_type = 'VISUAL' AND a.represented_action_type = 'RETRIEVE'
-                    AND g.prompt_id = 'VISUAL_IDENTIFICATION_V1' AND g.prompt_version = '1'
+                    AND (g.prompt_id, g.prompt_version) IN (('VISUAL_IDENTIFICATION_V1','1'), ('VISUAL_IDENTIFICATION_V2','2'))
                     AND g.validation_status = 'VALIDATED' AND g.task_type = 'QUESTION_GENERATION'
                     AND g.artifact_type = 'QUESTION' AND g.grounding_mode = sm.grounding_mode
                     AND jsonb_array_length(g.content_payload->'sourceReferences') > 0
@@ -59,7 +62,7 @@ public final class JdbcMissionFigureRepository implements MissionFigureRepositor
                                 AND cr.material_version_id = mv.id AND cr.document_node_id IS NOT DISTINCT FROM c.document_node_id
                             JOIN activity_source_references acr ON acr.source_reference_id = cr.id AND acr.learning_activity_id = a.id
                             JOIN generated_artifact_sources gcr ON gcr.source_reference_id = cr.id AND gcr.generated_artifact_id = g.id
-                            WHERE c.id::text = cited.id AND c.material_version_id = mv.id AND c.is_active
+                            WHERE c.id = approval.chunk_id AND c.id::text = cited.id AND c.material_version_id = mv.id AND c.is_active
                                 AND EXISTS (SELECT 1 FROM mission_materials mm WHERE mm.study_mission_id = sm.id
                                     AND mm.material_version_id = mv.id AND mm.material_id = m.id
                                     AND (mm.document_node_id IS NULL OR mm.document_node_id = v.document_node_id)%s)

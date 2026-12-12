@@ -59,7 +59,9 @@ public final class AiOutputValidator {
         Object decoded = decode(providerResult.rawContent(), outputContract, promptId);
         if (decoded instanceof VisualIdentificationResult visual
                 && (!(taskContext instanceof VisualIdentificationInput input)
-                        || !visual.matches(input))) {
+                        || !visual.matches(input)
+                        || (promptId == PromptId.VISUAL_IDENTIFICATION_V2 && (!visual.meetsV2Rules()
+                            || providerResult.finishReason().filter("STOP"::equalsIgnoreCase).isEmpty())))) {
             throw new AiSchemaValidationException(outputContract, AiSchemaValidationException.Reason.BUSINESS_RULE_VIOLATION);
         }
         validateBusinessRules(decoded, outputContract);
@@ -91,7 +93,7 @@ public final class AiOutputValidator {
         }
         Class<?> resultType = switch (outputContract) {
             case EXPLANATION -> ExplanationResult.class;
-            case QUESTION_GENERATION -> promptId == PromptId.VISUAL_IDENTIFICATION_V1
+            case QUESTION_GENERATION -> (promptId == PromptId.VISUAL_IDENTIFICATION_V1 || promptId == PromptId.VISUAL_IDENTIFICATION_V2)
                     ? VisualIdentificationResult.class : QuestionGenerationResult.class;
             case RESPONSE_EVALUATION -> ResponseEvaluationV4Result.class;
             case CONCEPT_CONNECTION -> promptId == PromptId.CONCEPT_CONNECTION_V1

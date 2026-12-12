@@ -98,7 +98,7 @@ public class JsonActivityResponseContractRepository implements ActivityResponseC
                     expectedAnswer,
                     optionalText(root, "correctOption"),
                     firstNonBlank(optionalText(root, "explanation"), expectedAnswer),
-                    optionIds(root, "VISUAL_IDENTIFICATION_V1".equals(artifact.promptId()) && "1".equals(artifact.promptVersion()))));
+                    optionIds(root, ("VISUAL_IDENTIFICATION_V1".equals(artifact.promptId()) && "1".equals(artifact.promptVersion()) || "VISUAL_IDENTIFICATION_V2".equals(artifact.promptId()) && "2".equals(artifact.promptVersion())))));
         } catch (JacksonException invalidPayload) {
             return Optional.empty();
         }

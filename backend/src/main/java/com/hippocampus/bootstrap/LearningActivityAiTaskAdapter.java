@@ -178,12 +178,12 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
         var evidence = payload.evidencePackage();
         var visual = evidence.visuals().stream().filter(candidate -> "SUPPORTED".equals(candidate.interpretationStatus()))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("No reliable figure for this objective"));
-        var image = images.execute(payload.scope(), evidence, visual.visualId());
+        var image = images.forIdentification(payload.scope(), evidence, visual.visualId(), request.targetDisplayName());
         var reference = payload.references().stream().filter(source -> visual.visualId().equals(source.visualAssetId()))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing authorized figure reference"));
         var input = new VisualIdentificationInput(request.objective(), request.targetDisplayName(),
                 map(request.difficulty()), visual.visualId(), reference.sourceReferenceId());
-        var task = new AiTaskRequest<>(AiTaskType.QUESTION_GENERATION, PromptId.VISUAL_IDENTIFICATION_V1.name(),
+        var task = new AiTaskRequest<>(AiTaskType.QUESTION_GENERATION, PromptId.VISUAL_IDENTIFICATION_V2.name(),
                 learnerContext(request), input, evidence, evidence.groundingMode(), AiOutputContract.QUESTION_GENERATION);
         var options = executionPolicy.optionsFor(task.taskType());
         var validated = orchestrator.executeWithSourceImage(task, priority(task.taskType()), options.tokenBudget(),
@@ -200,7 +200,9 @@ public final class LearningActivityAiTaskAdapter implements ActivityAiTaskPort {
                     .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing authorized chunk reference"));
             cited.add(source.sourceReferenceId());
         }
-        return content("QUESTION", task.taskType(), result.question(), result, request.groundingMode(),
+        var stored = objectMapper.valueToTree(result).asObject();
+        stored.put("figureApprovalId", image.approvalId().toString());
+        return content("QUESTION", task.taskType(), result.question(), stored, request.groundingMode(),
                 validated.executionMetadata(), true, false, cited);
     }
 

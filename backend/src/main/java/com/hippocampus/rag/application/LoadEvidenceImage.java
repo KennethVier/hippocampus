@@ -35,6 +35,14 @@ public final class LoadEvidenceImage {
     }
 
     public Image execute(RetrievalScope retrievedScope, EvidencePackage evidence, UUID visualId) {
+        return load(retrievedScope, evidence, visualId, null);
+    }
+
+    public Image forIdentification(RetrievalScope scope, EvidencePackage evidence, UUID visualId, String target) {
+        return load(scope, evidence, visualId, Objects.requireNonNull(target));
+    }
+
+    private Image load(RetrievalScope retrievedScope, EvidencePackage evidence, UUID visualId, String target) {
         Objects.requireNonNull(retrievedScope);
         Objects.requireNonNull(evidence);
         Objects.requireNonNull(visualId);
@@ -70,11 +78,18 @@ public final class LoadEvidenceImage {
         if (selectedLinks.isEmpty()) {
             throw unavailable();
         }
-        List<LinkedImage> matches = images.findLinkedImage(scope, source, selectedLinks);
+        List<LinkedImage> matches = target == null ? images.findLinkedImage(scope, source, selectedLinks)
+                : images.findApprovedImage(scope, source, selectedLinks, target);
         if (matches.isEmpty()) {
             throw unavailable();
         }
         LinkedImage stored = matches.getFirst();
+        if (target != null && (matches.size() != 1 || stored.approvalId() == null
+                || !selectedLinks.equals(Set.of(stored.chunkId()))
+                || evidence.chunks().stream().noneMatch(chunk -> chunk.chunkId().equals(stored.chunkId())
+                        && chunk.content().equals(stored.reviewedContent())))) {
+            throw unavailable();
+        }
         if (matches.stream().anyMatch(match -> !selectedLinks.contains(match.chunkId())
                 || !stored.storageKey().equals(match.storageKey())
                 || !stored.contentHash().equals(match.contentHash())
@@ -87,7 +102,7 @@ public final class LoadEvidenceImage {
                         ? VisualInterpretationStatus.LIMITED : retrievedStatus;
         var binary = ReadVerifiedFigure.read(storage, stored.storageKey(), stored.contentHash());
         return new Image(scope, source, matches.stream().map(LinkedImage::chunkId)
-                .collect(Collectors.toUnmodifiableSet()), interpretationStatus, "image/png".equals(binary.mediaType()) ? Format.PNG : Format.JPEG, binary.bytes());
+                .collect(Collectors.toUnmodifiableSet()), interpretationStatus, stored.approvalId(), target, "image/png".equals(binary.mediaType()) ? Format.PNG : Format.JPEG, binary.bytes());
     }
 
     private static RetrievalScope intersect(RetrievalScope retrieved, RetrievalScope current) {
@@ -135,15 +150,19 @@ public final class LoadEvidenceImage {
         private final EvidenceSourceReference source;
         private final Set<UUID> linkedChunkIds;
         private final VisualInterpretationStatus interpretationStatus;
+        private final UUID approvalId;
+        private final String approvedTarget;
         private final Format format;
         private final byte[] bytes;
 
         private Image(RetrievalScope scope, EvidenceSourceReference source, Set<UUID> linkedChunkIds,
-                VisualInterpretationStatus interpretationStatus, Format format, byte[] bytes) {
+                VisualInterpretationStatus interpretationStatus, UUID approvalId, String approvedTarget, Format format, byte[] bytes) {
             this.scope = scope;
             this.source = source;
             this.linkedChunkIds = linkedChunkIds;
             this.interpretationStatus = interpretationStatus;
+            this.approvalId = approvalId;
+            this.approvedTarget = approvedTarget;
             this.format = format;
             this.bytes = bytes;
         }
@@ -152,6 +171,8 @@ public final class LoadEvidenceImage {
         public EvidenceSourceReference source() { return source; }
         public Set<UUID> linkedChunkIds() { return linkedChunkIds; }
         public VisualInterpretationStatus interpretationStatus() { return interpretationStatus; }
+        public UUID approvalId() { return approvalId; }
+        public String approvedTarget() { return approvedTarget; }
         public Format format() { return format; }
         public byte[] bytes() { return bytes.clone(); }
     }

@@ -92,7 +92,7 @@ public final class LearningActivityEvidenceAdapter implements ActivityEvidencePo
         List<HybridCandidate> candidates = retrieveCandidates(frozenScope, query);
         RetrievalQuality quality = retrievalQuality(candidates);
         VisualIntent visualIntent = request.action().constraints().visualRequired()
-                ? VisualIntent.INTERPRETATION_REQUIRED : VisualIntent.TEXT_ONLY;
+                ? VisualIntent.APPROVED_IDENTIFICATION : VisualIntent.TEXT_ONLY;
         EvidencePackage evidencePackage = buildEvidencePackage.execute(new BuildEvidencePackage.Command(
                 frozenScope,
                 candidates,

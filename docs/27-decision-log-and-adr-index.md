@@ -1927,3 +1927,5 @@ ADR-0014, ADR-0015, and ADR-0016 are the renumbered Phase 8 branch decisions for
 ## Review mission lifecycle decision — 2026-12-01
 
 [ADR-0017](adr/ADR-0017-review-mission-stop-lifecycle.md) (ACCEPTED by the product owner) clarifies Document 18: an IN_PROGRESS review is CANCELLED atomically when its linked StudyMission stops. Pause/resume preserve the review; genuine completion completes it. Existing ReviewPolicy cancellation rules and evidence provenance are unchanged. Implementation belongs to P8-08; this decision alone grants no implementation, validation, or merge claim.
+
+[ADR-0018](adr/ADR-0018-private-mvp-figure-interpretation-approval.md) (ACCEPTED) describes the private-MVP trusted-operator decision for a single figure, anatomical target and linked source context. The [V2 cardiac fixture qualification](testing/p9-03-visual-qualification.md) passed. Production activation remains disabled pending deployment authorization and grant checks.

@@ -55,6 +55,14 @@ public final class PromptContextBuilder {
         PromptTemplate renderedPolicy = new PromptTemplate(policy.promptId(), policy.version(), policy.authority(),
                 policy.content().replace("{groundingMode}", request.groundingMode().name())
                         .replace("{visualInterpretationStatus}", image.interpretationStatus().name()));
+        if (PromptId.VISUAL_IDENTIFICATION_V2.name().equals(request.promptVersion())) {
+            var required = PromptTokenBudget.VISUAL_IDENTIFICATION_V2;
+            if (budget.maxInputTokens() < required.maxInputTokens()
+                    || budget.reservedOutputTokens() < required.reservedOutputTokens()) {
+                throw new IllegalArgumentException("Configured budget cannot support VISUAL_IDENTIFICATION_V2");
+            }
+            return build(request, required, renderedPolicy, null);
+        }
         return build(request, budget, renderedPolicy, null);
     }
 

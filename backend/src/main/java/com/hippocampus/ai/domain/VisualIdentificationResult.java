@@ -13,6 +13,15 @@ public record VisualIdentificationResult(String learningObjective, String concep
         UUID visualId, UUID sourceReferenceId, String question, List<QuestionOption> options,
         String correctOption, String expectedAnswer, String explanation, List<String> sourceReferences,
         List<String> limitations) {
+    public static final String NEUTRAL_STEM = "Which structure is shown in the figure?";
+    private static final java.util.Set<String> AV_VALVES = java.util.Set.of("Tricuspid valve", "Mitral valve");
+
+    public boolean meetsV2Rules() {
+        if (!NEUTRAL_STEM.equals(question) || !limitations.isEmpty()) return false;
+        if (AV_VALVES.stream().noneMatch(concept::equalsIgnoreCase)) return true;
+        return options.size() == 2 && options.stream().allMatch(option -> AV_VALVES.contains(option.text()));
+    }
+
     private static final Pattern MARKED_OPTION = Pattern.compile("(?iu)[✓✔✅]|\\(\\s*(?:correct(?: answer)?|answer)\\s*\\)");
 
     public VisualIdentificationResult {

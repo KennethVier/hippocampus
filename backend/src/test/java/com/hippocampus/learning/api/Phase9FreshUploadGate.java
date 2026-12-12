@@ -9,7 +9,7 @@ import com.hippocampus.materials.application.ExecuteClaimedProcessingJob;
 import com.hippocampus.testing.PostgresIntegrationTestSupport;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Requires a naturally activated uploaded source. Synthetic interpretation approval is isolated in the fixture. */
+/** Requires a naturally activated uploaded source. Approval follows indexing and activation. */
 class Phase9FreshUploadGate extends PostgresIntegrationTestSupport {
     @TempDir Path storage;
 
@@ -34,6 +34,9 @@ class Phase9FreshUploadGate extends PostgresIntegrationTestSupport {
             assertThat(s.jdbc().sql("SELECT active_version_id IS NOT NULL AND status IN ('READY','PARTIALLY_READY') FROM materials WHERE id=?")
                     .param(material).query(Boolean.class).single())
                     .as("Production indexing and activation made the uploaded atlas eligible for Study Missions after %s", stages).isTrue();
+            assertThat(s.jdbc().sql("SELECT count(*) FROM current_figure_approvals WHERE material_id=?")
+                    .param(material).query(Integer.class).single()).isZero();
+            s.operator().approve(s.review(material, 1, Phase9FixtureConfiguration.TARGET));
             Phase9VisualBrowserGate.runBrowser(s, material);
             s.assertEvidence();
         }

@@ -22,7 +22,9 @@ public record VisualAssetDraft(
         Objects.requireNonNull(documentNodeId);
         Objects.requireNonNull(storageKey);
         Objects.requireNonNull(visualType);
-        Objects.requireNonNull(interpretationStatus);
+        if (interpretationStatus != VisualInterpretationStatus.UNASSESSED) {
+            throw new IllegalArgumentException("An extracted figure must begin unassessed");
+        }
         if (pageNumber < 1 || widthPixels < 1 || heightPixels < 1) {
             throw new IllegalArgumentException("Visual page and dimensions must be positive");
         }

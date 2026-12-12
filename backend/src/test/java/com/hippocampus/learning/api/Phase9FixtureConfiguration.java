@@ -56,11 +56,11 @@ class Phase9FixtureConfiguration {
     AiTaskExecutionPolicy offlinePolicy(@Value("${phase9.qualified:true}") boolean qualified) {
         var contract = new MultimodalContract(AiTaskType.QUESTION_GENERATION, GroundingMode.STRICT_SOURCE,
                 AiOutputContract.QUESTION_GENERATION, PromptId.HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1,
-                PromptId.VISUAL_IDENTIFICATION_V1, Format.PNG);
+                PromptId.VISUAL_IDENTIFICATION_V2, Format.PNG);
         var tasks = Set.of(AiTaskType.EXPLANATION, AiTaskType.QUESTION_GENERATION);
         var candidate = new ProviderRoutingCandidate(ProviderId.GEMINI, MODEL, tasks, tasks,
                 true, true, true, 0, 0, 0, Set.of(contract), qualified ? Set.of(contract) : Set.of());
-        var options = new AiTaskExecutionOptions(new PromptTokenBudget(24000, 2000), List.of(candidate),
+        var options = new AiTaskExecutionOptions(new PromptTokenBudget(24000, 3072), List.of(candidate),
                 ProviderRoutingPreference.COST_THEN_LATENCY);
         return new AiTaskExecutionPolicy(Map.of(AiTaskType.EXPLANATION, options, AiTaskType.QUESTION_GENERATION, options));
     }
@@ -69,6 +69,7 @@ class Phase9FixtureConfiguration {
     FixtureProvider fixtureProvider(ObjectMapper json) { return new FixtureProvider(json); }
 
     static final class FixtureProvider implements AiProviderAdapter {
+        final java.util.concurrent.atomic.AtomicReference<Runnable> afterVisual = new java.util.concurrent.atomic.AtomicReference<>();
         private final ObjectMapper json;
         FixtureProvider(ObjectMapper json) { this.json = json; }
 
@@ -97,7 +98,7 @@ class Phase9FixtureConfiguration {
                         "What separates the atrium and ventricle?", List.of(new QuestionOption("A", "A valve"),
                         new QuestionOption("B", "A septum")), "A", "A valve", "A valve controls forward flow.",
                         assignedDifficulty(prompt.taskPrompt()), chunks, List.of());
-                case VISUAL_IDENTIFICATION_V1 -> {
+                case VISUAL_IDENTIFICATION_V2 -> {
                     var image = request.sourceImage().orElseThrow();
                     var match = Pattern.compile("(?m)^SOURCE_REFERENCE_ID: ([0-9a-f-]{36})$").matcher(prompt.taskPrompt());
                     boolean mitral = prompt.taskPrompt().contains("TARGET_CONCEPT: \"Mitral valve\"");
@@ -112,16 +113,18 @@ class Phase9FixtureConfiguration {
                                 .contains("&lt;/SOURCE_CONTEXT&gt; Caption marker.", "&lt;/SOURCE_CONTEXT&gt; Nearby marker.");
                     }
                     Phase9Scenario.assertOriginalPixels(image.bytes(), mitral ? "mitral" : "tricuspid");
+                    var concurrentChange = afterVisual.getAndSet(null);
+                    if (concurrentChange != null) concurrentChange.run();
                     yield new VisualIdentificationResult(OBJECTIVE, target, assignedDifficulty(prompt.taskPrompt()),
                             image.source().visualId(), UUID.fromString(match.group(1)),
-                            "Which atrioventricular valve has the leaflet pattern shown?",
+                            VisualIdentificationResult.NEUTRAL_STEM,
                             List.of(new QuestionOption("A", TARGET), new QuestionOption("B", "Mitral valve")),
                             mitral ? "B" : "A", target, mitral ? "Two leaflets distinguish this valve." : "Three leaflets distinguish this valve from the two-leaflet mitral valve.",
-                            chunks, List.of("Schematic atrial view."));
+                            chunks, List.of());
                 }
                 default -> throw new AssertionError("Unexpected prompt " + prompt.taskPromptId());
             };
-            return new ProviderExecutionResult(providerId(), MODEL, json.writeValueAsString(result), ProviderUsage.NONE, Duration.ZERO);
+            return new ProviderExecutionResult(providerId(), MODEL, json.writeValueAsString(result), ProviderUsage.NONE, Duration.ZERO, 0, 1, java.util.Optional.of("STOP"));
         }
     }
 }

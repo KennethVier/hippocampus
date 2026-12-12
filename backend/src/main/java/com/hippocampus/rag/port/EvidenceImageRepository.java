@@ -13,6 +13,15 @@ public interface EvidenceImageRepository {
     List<LinkedImage> findLinkedImage(
             RetrievalScope scope, EvidenceSourceReference visual, Set<UUID> selectedChunkIds);
 
+    default List<LinkedImage> findApprovedImage(
+            RetrievalScope scope, EvidenceSourceReference visual, Set<UUID> selectedChunkIds, String target) {
+        return List.of();
+    }
+
     record LinkedImage(UUID chunkId, BinaryObjectKey storageKey, String contentHash,
-            VisualInterpretationStatus interpretationStatus) {}
+            VisualInterpretationStatus interpretationStatus, UUID approvalId, String reviewedContent) {
+        public LinkedImage(UUID chunkId, BinaryObjectKey storageKey, String contentHash, VisualInterpretationStatus status) {
+            this(chunkId, storageKey, contentHash, status, null, null);
+        }
+    }
 }

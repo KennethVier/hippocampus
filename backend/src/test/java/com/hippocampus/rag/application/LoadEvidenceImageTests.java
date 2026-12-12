@@ -14,6 +14,7 @@ import static com.hippocampus.testing.EvidenceImageFixture.storedImage;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.List;
@@ -102,6 +103,30 @@ class LoadEvidenceImageTests {
         assertThatThrownBy(() -> loader(OWNER, List.of(), images, storage)
                 .execute(scope(OWNER, Set.of(NODE)), evidence(), VISUAL)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(images, storage);
+    }
+
+    @Test
+    void identificationLoadsOnlyTheExactDecisionAndCurrentReviewedChunk() {
+        var scoped = scope(OWNER, Set.of(NODE));
+        var evidence = evidence();
+        var images = mock(EvidenceImageRepository.class);
+        var bytes = imageBytes("png", 1);
+        var stored = storedImage(bytes);
+        var decision = UUID.randomUUID();
+        var reviewed = new EvidenceImageRepository.LinkedImage(CHUNK, stored.storageKey(), stored.contentHash(),
+                stored.interpretationStatus(), decision, evidence.chunks().getFirst().content());
+        var stale = new EvidenceImageRepository.LinkedImage(CHUNK, stored.storageKey(), stored.contentHash(),
+                stored.interpretationStatus(), decision, "A different passage.");
+        var target = "Cardiac conduction";
+        when(images.findApprovedImage(scoped, VISUAL_SOURCE, Set.of(CHUNK), target))
+                .thenReturn(List.of(reviewed)).thenReturn(List.of(stale)).thenReturn(List.of());
+        var loader = loader(OWNER, CURRENT, images, storage(bytes));
+        var image = loader.forIdentification(scoped, evidence, VISUAL, target);
+        assertThat(image.approvalId()).isEqualTo(decision);
+        assertThat(image.approvedTarget()).isEqualTo(target);
+        assertThatThrownBy(() -> loader.forIdentification(scoped, evidence, VISUAL, target)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> loader.forIdentification(scoped, evidence, VISUAL, target)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> loader.forIdentification(scoped, evidence, VISUAL, "Mitral valve")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

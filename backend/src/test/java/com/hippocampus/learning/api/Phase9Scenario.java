@@ -21,26 +21,54 @@ import javax.imageio.ImageIO;
 
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import com.hippocampus.learning.api.ReviewQueuePostgresIntegrationTests.Scope;
+import com.hippocampus.materials.application.ReviewFigureInterpretation;
+import com.hippocampus.materials.infrastructure.persistence.JdbcFigureApprovalRepository;
+import com.hippocampus.materials.port.FigureApprovalRepository.Review;
 import com.hippocampus.materials.application.ClaimNextProcessingJob;
 import com.hippocampus.materials.application.ExecuteClaimedProcessingJob;
 import com.hippocampus.materials.port.BinaryObjectKey;
 import com.hippocampus.materials.port.BinaryObjectStore;
 import com.hippocampus.testing.security.OwnershipTestUser;
 
-record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, Scope scope, OwnershipTestUser other) {
+record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, Scope scope, OwnershipTestUser other,
+                      ReviewFigureInterpretation operator, String operatorLogin) {
     static final Path ATLAS = Path.of("src/test/resources/phase9/anatomy-v1");
 
     static Phase9Scenario create(ApplicationContext context) {
         var jdbc = context.getBean(JdbcClient.class);
         var users = ReviewQueuePostgresIntegrationTests.users(context, "phase9");
         var scope = ReviewQueuePostgresIntegrationTests.topic(jdbc, users.userA(), "Cardiac anatomy");
-        return new Phase9Scenario(context, jdbc, ReviewQueuePostgresIntegrationTests.mvc(context), scope, users.userB());
+        String operatorLogin = "phase9_reviewer_" + UUID.randomUUID().toString().replace("-", "");
+        String password = UUID.randomUUID().toString();
+        provisionFixtureOperator(jdbc, operatorLogin, password);
+        var db = new DriverManagerDataSource(context.getEnvironment().getRequiredProperty("spring.datasource.url"),
+                operatorLogin, password);
+        var operator = new ReviewFigureInterpretation(new JdbcFigureApprovalRepository(JdbcClient.create(db)),
+                () -> context.getBean(BinaryObjectStore.class));
+        return new Phase9Scenario(context, jdbc, ReviewQueuePostgresIntegrationTests.mvc(context), scope, users.userB(),
+                operator, operatorLogin);
+    }
+
+    private static void provisionFixtureOperator(JdbcClient jdbc, String operatorLogin, String password) {
+        // This isolated Testcontainers cluster owns its roles. Production migrations grant no membership.
+        jdbc.sql("""
+                DO $$ BEGIN
+                    IF to_regrole('hippocampus_figure_operator') IS NULL THEN
+                        CREATE ROLE hippocampus_figure_operator NOLOGIN;
+                    END IF;
+                END $$
+                """).update();
+        jdbc.sql("CREATE ROLE " + operatorLogin + " LOGIN PASSWORD '" + password + "' IN ROLE hippocampus_figure_operator").update();
+        jdbc.sql("GRANT USAGE ON SCHEMA public TO hippocampus_figure_operator").update();
+        jdbc.sql("GRANT SELECT ON figure_review_sources TO hippocampus_figure_operator").update();
+        jdbc.sql("GRANT EXECUTE ON FUNCTION record_figure_approval(uuid,uuid,uuid,uuid,uuid,text,text,text,text), revoke_figure_approval(uuid,uuid) TO hippocampus_figure_operator").update();
     }
 
     // Independent fixture for exercising downstream behavior with an already-active library source.
@@ -63,7 +91,7 @@ record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, 
                            caption,nearby_text,interpretation_status,content_hash,created_at)
                     VALUES (?,?,?,?,'ANATOMY_DIAGRAM',?,?,?,?,now())
                     """).params(id, version, page, key.value(), caption, nearby,
-                            page == 5 ? "UNSUPPORTED" : "SUPPORTED",
+                            page == 5 ? "UNSUPPORTED" : "UNASSESSED",
                             HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))).update();
             if (page == 1) {
                 // Boundary marker is deliberately ordinary fixture text in both source fields.
@@ -79,7 +107,10 @@ record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, 
                     """).params(chunk, version, page + 1, nearby + " " + (caption == null ? "" : caption), page, page).update();
             jdbc.sql("INSERT INTO chunk_visual_links VALUES (?,?,?,'CAPTION_FOR')").params(chunk,id,version).update();
         }
-        return jdbc.sql("SELECT material_id FROM material_versions WHERE id=?").param(version).query(UUID.class).single();
+        UUID material = jdbc.sql("SELECT material_id FROM material_versions WHERE id=?").param(version).query(UUID.class).single();
+        operator().approve(review(material, 1, "Tricuspid valve"));
+        operator().approve(review(material, 2, "Mitral valve"));
+        return material;
     }
 
     UUID uploadAndProcess() throws Exception {
@@ -104,14 +135,23 @@ record Phase9Scenario(ApplicationContext context, JdbcClient jdbc, MockMvc mvc, 
         var output = new ByteArrayOutputStream();
         context.getBean(BinaryObjectStore.class).get(new BinaryObjectKey((String)row.get("storage_key")), output);
         assertOriginalPixels(output.toByteArray(), "tricuspid");
-        // Explicit test-only attestation for the one figure checked against our synthetic original.
-        jdbc.sql("UPDATE visual_assets SET interpretation_status='SUPPORTED' WHERE material_version_id=? AND page_number=1")
-                .param(version).update();
         jdbc.sql("""
                 INSERT INTO material_topic_links(id,topic_id,material_id,link_origin,status,created_at,updated_at)
                 VALUES (?,?,?,'USER_SELECTED','ACTIVE',now(),now())
                 """).params(UUID.randomUUID(),scope.topicId(),material).update();
         return material;
+    }
+
+    Review review(UUID material, int page, String target) {
+        return jdbc.sql("""
+                SELECT s.* FROM figure_review_sources s JOIN visual_assets v ON v.id=s.visual_id
+                JOIN chunks c ON c.id=s.chunk_id
+                WHERE s.owner_id=? AND s.material_id=? AND v.page_number=?
+                ORDER BY (strpos(lower(c.content),lower(?)) > 0) DESC, c.chunk_index, s.chunk_id LIMIT 1
+                """).params(scope.user().userId(), material, page, target).query((r,i) -> new Review(scope.user().userId(), material,
+                        r.getObject("version_id",UUID.class), r.getObject("visual_id",UUID.class), r.getObject("chunk_id",UUID.class),
+                        r.getString("content_hash"), r.getString("context_hash"), target, page == 1
+                                ? "Three leaflets meet at the opening." : "Two leaflets meet at the opening.")).single();
     }
 
     static void assertOriginalPixels(byte[] actualBytes, String name) {
