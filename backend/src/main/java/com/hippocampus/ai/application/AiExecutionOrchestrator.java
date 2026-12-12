@@ -138,6 +138,7 @@ public final class AiExecutionOrchestrator {
         ProviderRoute route;
         if (request.taskContext() instanceof VisualIdentificationInput input
                 && sourceImage.filter(image -> image.source().visualId().equals(input.visualId())
+                        && image.approvalId() != null && input.targetConcept().equals(image.approvedTarget())
                         && image.interpretationStatus() == VisualInterpretationStatus.SUPPORTED)
                     .isEmpty()) {
             throw new IllegalArgumentException("Identification requires the supported original figure");

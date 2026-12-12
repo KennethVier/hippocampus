@@ -1,6 +1,13 @@
 package com.hippocampus.learning.api;
 
 import com.hippocampus.learning.port.StudyMissionSourceCatalog;
+import com.hippocampus.materials.port.FigureApprovalRepository.Review;
+import com.hippocampus.rag.port.EvidenceVisualRepository;
+import com.hippocampus.rag.domain.GroundingMode;
+import com.hippocampus.rag.domain.RetrievalScope;
+import com.hippocampus.rag.domain.RetrievalScopeTarget;
+import java.util.Set;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.nio.file.Files;
 import java.util.List;
 
@@ -127,6 +134,11 @@ class Phase9VisualPostgresIntegrationTests extends PostgresIntegrationTestSuppor
             for (String status : List.of("SUPPORTED", "LIMITED", "UNASSESSED", "UNSUPPORTED")) {
                 s.jdbc().sql("UPDATE visual_assets SET interpretation_status=? WHERE page_number<>1").param(status).update();
                 s.jdbc().sql("UPDATE visual_assets SET interpretation_status='UNSUPPORTED' WHERE page_number=1").update();
+                if (status.equals("UNASSESSED")) {
+                    UUID mitralApproval = s.jdbc().sql("SELECT id FROM current_figure_approvals WHERE material_id=? AND target='Mitral valve'")
+                            .param(material).query(UUID.class).single();
+                    s.operator().revoke(s.scope().user().userId(), mitralApproval);
+                }
                 var source = catalog.resolveForTopic(s.scope().user().userId(), s.scope().topicId()).sources().getFirst();
                 assertThat(source.visualCapability().name()).isEqualTo(status.equals("UNSUPPORTED") ? "UNAVAILABLE" : status);
                 // Even when a different figure is supported, it cannot stand in for this target.
@@ -179,8 +191,9 @@ class Phase9VisualPostgresIntegrationTests extends PostgresIntegrationTestSuppor
         }
     }
 
-    @Test
-    void revokedFigureLeavesOwnedMissionReadableAndLifecycleAvailable() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void revokedFigureLeavesOwnedMissionReadableAndLifecycleAvailable(boolean revokeApproval) throws Exception {
         resetPostgresSchema();
         try (var context = startApplicationWithFlywayAndArguments(new Class<?>[]{Phase9FixtureConfiguration.class},
                 "--phase9.storage=" + storage, "--hippocampus.learning.deterministic-pilot=true")) {
@@ -190,7 +203,18 @@ class Phase9VisualPostgresIntegrationTests extends PostgresIntegrationTestSuppor
             var visual = s.reachFigure(mission);
             var path = "/api/study-missions/" + mission;
             var activity = s.path(mission, visual);
-            s.jdbc().sql("UPDATE materials SET status='DELETED' WHERE id=?").param(material).update();
+            if (revokeApproval) {
+                UUID approval = s.jdbc().sql("SELECT id FROM current_figure_approvals WHERE material_id=? AND target=?")
+                        .params(material, Phase9FixtureConfiguration.TARGET).query(UUID.class).single();
+                assertThatThrownBy(() -> s.operator().revoke(s.other().userId(), approval)).isInstanceOf(IllegalArgumentException.class);
+                s.operator().revoke(s.scope().user().userId(), approval);
+                assertThat(s.jdbc().sql("SELECT approved_by=? AND revoked_by=approved_by AND revoked_at >= approved_at FROM figure_interpretation_approvals WHERE id=?")
+                        .params(s.operatorLogin(), approval).query(Boolean.class).single()).isTrue();
+                // A new decision for the same bytes cannot revive content generated under the revoked decision.
+                s.operator().approve(s.review(material, 1, Phase9FixtureConfiguration.TARGET));
+            } else {
+                s.jdbc().sql("UPDATE materials SET status='DELETED' WHERE id=?").param(material).update();
+            }
             for (int i = 0; i < 2; i++) {
                 var reloaded = s.activity(mission);
                 assertThat(reloaded.path("id")).isEqualTo(visual.path("id"));
@@ -211,6 +235,144 @@ class Phase9VisualPostgresIntegrationTests extends PostgresIntegrationTestSuppor
             }
             assertThat(s.jdbc().sql("SELECT count(*) FROM student_attempts WHERE learning_activity_id=?")
                     .param(UUID.fromString(visual.path("id").stringValue())).query(Integer.class).single()).isZero();
+        }
+    }
+
+    @Test
+    void bindsApprovalToTheExactCurrentOwnerVersionBytesTargetAndContext() throws Exception {
+        resetPostgresSchema();
+        try (var context = startApplicationWithFlywayAndArguments(new Class<?>[]{Phase9FixtureConfiguration.class},
+                "--phase9.storage=" + storage, "--hippocampus.learning.deterministic-pilot=true")) {
+            var s = Phase9Scenario.create(context);
+            var material = s.existingAtlas();
+            var r = s.review(material, 1, Phase9FixtureConfiguration.TARGET);
+            var scope = new RetrievalScope(r.ownerId(), s.scope().topicId(), GroundingMode.STRICT_SOURCE,
+                    List.of(new RetrievalScopeTarget(r.versionId(), Set.of())));
+            var visuals = context.getBean(EvidenceVisualRepository.class);
+            var chunks = Set.of(r.chunkId());
+            assertThat(visuals.findApprovedVisuals(scope, chunks, r.target())).hasSize(1);
+            assertThat(visuals.findApprovedVisuals(scope, chunks, "Mitral valve")).isEmpty();
+            var mission = s.start(material);
+            String login = "runtime_" + UUID.randomUUID().toString().replace("-", "");
+            String password = UUID.randomUUID().toString();
+            s.jdbc().sql("CREATE ROLE " + login + " LOGIN PASSWORD '" + password + "'").update();
+            s.jdbc().sql("GRANT USAGE ON SCHEMA public TO " + login).update();
+            String locked = "study_missions, topics, subjects, learning_activities, generated_artifacts, learning_objectives,"
+                    + "activity_source_references, generated_artifact_sources, source_references, materials, material_versions,"
+                    + "visual_assets, chunks, chunk_visual_links, mission_materials, material_topic_links";
+            for (String table : locked.split(", *")) {
+                String column = switch (table) {
+                    case "activity_source_references" -> "learning_activity_id";
+                    case "generated_artifact_sources" -> "generated_artifact_id";
+                    case "chunk_visual_links" -> "chunk_id";
+                    case "mission_materials" -> "study_mission_id";
+                    default -> "id";
+                };
+                s.jdbc().sql("GRANT SELECT, UPDATE (" + column + ") ON " + table + " TO " + login).update();
+            }
+            s.jdbc().sql("GRANT SELECT, UPDATE (id) ON current_figure_approvals TO " + login).update();
+            var runtime = new org.springframework.jdbc.datasource.DriverManagerDataSource(postgresJdbcUrl(), login, password);
+            var restricted = org.springframework.jdbc.core.simple.JdbcClient.create(runtime);
+            // Ordinary mission privileges for this fixture. The runtime has no grant on the ledger.
+            s.jdbc().sql("GRANT SELECT ON users, index_generations, chunk_embeddings, learning_evidence, student_attempts,"
+                    + " evidence_events, misconception_evidence, review_records, subtopics, ai_request_records, provider_usage_records,"
+                    + " document_nodes, text_blocks TO " + login).update();
+            s.jdbc().sql("GRANT INSERT, UPDATE ON study_missions, learning_activities, learning_objectives, generated_artifacts,"
+                    + " activity_source_references, generated_artifact_sources, source_references, mission_materials, student_attempts,"
+                    + " evidence_events, learning_evidence, ai_request_records, provider_usage_records TO " + login).update();
+            UUID activity;
+            try (var app = startApplicationWithFlywayAndArguments(new Class<?>[]{Phase9FixtureConfiguration.class},
+                    "--phase9.storage=" + storage, "--hippocampus.learning.deterministic-pilot=true",
+                    "--spring.datasource.hikari.username=" + login, "--spring.datasource.hikari.password=" + password)) {
+                var applicationJdbc = app.getBean(org.springframework.jdbc.core.simple.JdbcClient.class);
+                assertThat(applicationJdbc.sql("SELECT session_user").query(String.class).single()).isEqualTo(login);
+                var session = new Phase9Scenario(app, applicationJdbc, ReviewQueuePostgresIntegrationTests.mvc(app),
+                        s.scope(), s.other(), s.operator(), s.operatorLogin());
+                var visual = session.reachFigure(mission);
+                activity = UUID.fromString(visual.path("id").stringValue());
+                session.answer(mission, visual, "A", "CORRECT");
+            }
+            var figures = new com.hippocampus.materials.infrastructure.persistence.JdbcMissionFigureRepository(restricted,
+                    context.getBean(com.hippocampus.materials.port.BinaryObjectStore.class));
+            var transaction = new org.springframework.transaction.support.TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(runtime));
+            UUID approval = s.jdbc().sql("SELECT id FROM current_figure_approvals WHERE visual_id=?")
+                    .param(r.visualId()).query(UUID.class).single();
+            transaction.executeWithoutResult(tx -> {
+                assertThat(restricted.sql("SELECT session_user").query(String.class).single()).isEqualTo(login);
+                assertThat(figures.lockAuthorized(r.ownerId(), mission, activity)).isTrue();
+                try (var competing = openPostgresConnection(); var statement = competing.createStatement()) {
+                    statement.execute("SET lock_timeout='150ms'");
+                    assertThatThrownBy(() -> statement.execute("UPDATE figure_interpretation_approvals SET revoked_at=now(),revoked_by=session_user WHERE id='" + approval + "'"))
+                            .isInstanceOf(java.sql.SQLException.class)
+                            .extracting(e -> ((java.sql.SQLException)e).getSQLState()).isEqualTo("55P03");
+                } catch (java.sql.SQLException failure) { throw new AssertionError(failure); }
+            });
+            for (String sql : List.of("INSERT INTO figure_interpretation_approvals DEFAULT VALUES",
+                    "UPDATE figure_interpretation_approvals SET revoked_by=session_user",
+                    "DELETE FROM figure_interpretation_approvals",
+                    "SELECT public.revoke_figure_approval('" + r.ownerId() + "','" + approval + "')")) {
+                assertThatThrownBy(() -> restricted.sql(sql).query().listOfRows()).hasRootCauseInstanceOf(java.sql.SQLException.class)
+                        .rootCause().extracting(e -> ((java.sql.SQLException)e).getSQLState()).isEqualTo("42501");
+            }
+            for (var invalid : List.of(
+                    new Review(s.other().userId(), material, r.versionId(), r.visualId(), r.chunkId(), r.contentHash(), r.contextHash(), r.target(), r.observation()),
+                    new Review(r.ownerId(), material, r.versionId(), r.visualId(), UUID.randomUUID(), r.contentHash(), r.contextHash(), r.target(), r.observation()),
+                    new Review(r.ownerId(), material, r.versionId(), r.visualId(), r.chunkId(), r.contentHash(), "0".repeat(64), r.target(), r.observation()))) {
+                assertThatThrownBy(() -> s.operator().approve(invalid)).isInstanceOf(IllegalArgumentException.class);
+            }
+            s.jdbc().sql("UPDATE chunks SET content=content || ' changed' WHERE id=?").param(r.chunkId()).update();
+            assertThat(visuals.findApprovedVisuals(scope, chunks, r.target())).isEmpty();
+            assertThatThrownBy(() -> s.operator().approve(r)).isInstanceOf(IllegalArgumentException.class);
+            var replacement = UUID.randomUUID();
+            s.jdbc().sql("INSERT INTO material_versions(id,material_id,version_number,processing_status,created_at) VALUES (?,?,2,'READY',now())")
+                    .params(replacement,material).update();
+            var newVisual = UUID.randomUUID();
+            s.jdbc().sql("""
+                    INSERT INTO visual_assets(id,material_version_id,page_number,storage_key,visual_type,
+                         caption,nearby_text,interpretation_status,content_hash,created_at)
+                    SELECT ?,?,page_number,?,visual_type,caption,nearby_text,'UNASSESSED',content_hash,now()
+                    FROM visual_assets WHERE id=?
+                    """).params(newVisual,replacement,replacement + "/tricuspid.png",r.visualId()).update();
+            var newChunk = UUID.randomUUID();
+            s.jdbc().sql("""
+                    INSERT INTO chunks(id,material_version_id,chunk_index,content,page_start,page_end,content_type,
+                        extraction_method,quality,is_active,created_at)
+                    SELECT ?,?,1,content,page_start,page_end,content_type,extraction_method,quality,true,now()
+                    FROM chunks WHERE id=?
+                    """).params(newChunk,replacement,r.chunkId()).update();
+            s.jdbc().sql("INSERT INTO chunk_visual_links VALUES (?,?,?,'CAPTION_FOR')").params(newChunk,newVisual,replacement).update();
+            s.jdbc().sql("UPDATE materials SET active_version_id=? WHERE id=?").params(replacement, material).update();
+            var newScope = new RetrievalScope(r.ownerId(), s.scope().topicId(), GroundingMode.STRICT_SOURCE,
+                    List.of(new RetrievalScopeTarget(replacement, Set.of())));
+            assertThat(visuals.findApprovedVisuals(newScope, Set.of(newChunk), r.target())).isEmpty();
+            assertThat(s.jdbc().sql("SELECT count(*) FROM current_figure_approvals WHERE material_id=?")
+                    .param(material).query(Integer.class).single()).isZero();
+            assertThatThrownBy(() -> s.operator().approve(r)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void revocationDuringGenerationRollsBackVisualMaterialization() throws Exception {
+        resetPostgresSchema();
+        try (var context = startApplicationWithFlywayAndArguments(new Class<?>[]{Phase9FixtureConfiguration.class},
+                "--phase9.storage=" + storage, "--hippocampus.learning.deterministic-pilot=true")) {
+            var s = Phase9Scenario.create(context);
+            var material = s.existingAtlas();
+            var mission = s.start(material);
+            s.advance(mission, s.activity(mission));
+            var check = s.activity(mission);
+            s.answer(mission, check, "A", "CORRECT");
+            UUID approval = s.jdbc().sql("SELECT id FROM current_figure_approvals WHERE material_id=? AND target=?")
+                    .params(material, Phase9FixtureConfiguration.TARGET).query(UUID.class).single();
+            context.getBean(Phase9FixtureConfiguration.FixtureProvider.class).afterVisual.set(
+                    () -> s.operator().revoke(s.scope().user().userId(), approval));
+            s.mvc().perform(post(s.path(mission, check) + "/continue").with(authenticatedAs(s.scope().user())).with(csrf()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("ACTIVITY_MATERIALIZATION_FIGURE_UNAVAILABLE"));
+            assertThat(s.activity(mission).path("id")).isEqualTo(check.path("id"));
+            assertThat(s.jdbc().sql("SELECT count(*) FROM generated_artifacts WHERE prompt_id='VISUAL_IDENTIFICATION_V2'")
+                    .query(Integer.class).single()).isZero();
         }
     }
 

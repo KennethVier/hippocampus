@@ -29,9 +29,13 @@ public class JdbcStudyMissionSourceCatalog implements StudyMissionSourceCatalog 
                          AND (CAST(:documentNodeId AS UUID) IS NULL
                               OR c.document_node_id = CAST(:documentNodeId AS UUID))
                    ) AS grounded_text_available,
-                   (SELECT CASE WHEN bool_or(va.interpretation_status = 'SUPPORTED') THEN 'SUPPORTED'
+                   (SELECT CASE WHEN bool_or(EXISTS (SELECT 1 FROM current_figure_approvals a
+                                         JOIN chunks reviewed ON reviewed.id=a.chunk_id
+                                         WHERE a.visual_id=va.id AND a.owner_id=m.user_id
+                                           AND (CAST(:documentNodeId AS UUID) IS NULL
+                                                OR reviewed.document_node_id=CAST(:documentNodeId AS UUID)))) THEN 'SUPPORTED'
                                 WHEN bool_or(va.interpretation_status = 'LIMITED') THEN 'LIMITED'
-                                WHEN bool_or(va.interpretation_status = 'UNASSESSED') THEN 'UNASSESSED'
+                                WHEN bool_or(va.interpretation_status IN ('UNASSESSED','SUPPORTED')) THEN 'UNASSESSED'
                                 ELSE 'UNAVAILABLE' END
                     FROM visual_assets va
                     WHERE va.material_version_id = mv.id AND (CAST(:documentNodeId AS UUID) IS NULL

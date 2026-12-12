@@ -154,8 +154,11 @@ public final class BuildEvidencePackage {
         Map<UUID, SelectedChunk> selectedByChunk = new LinkedHashMap<>();
         selectedCandidates.forEach(candidate -> selectedByChunk.put(
                 candidate.chunkId(), new SelectedChunk(selectedByChunk.size() + 1, candidate)));
+        var selectedIds = Set.copyOf(selectedByChunk.keySet());
         List<EvidenceVisualSource> sources = Objects.requireNonNull(
-                visuals.findLinkedVisuals(scope, Set.copyOf(selectedByChunk.keySet())),
+                command.visualIntent() == VisualIntent.APPROVED_IDENTIFICATION
+                        ? visuals.findApprovedVisuals(scope, selectedIds, command.intendedVisualConcept())
+                        : visuals.findLinkedVisuals(scope, selectedIds),
                 "visual repository must not return null");
         Map<UUID, VisualAccumulator> byVisual = new LinkedHashMap<>();
         for (EvidenceVisualSource source : sources) {
@@ -295,7 +298,8 @@ public final class BuildEvidencePackage {
         TEXT_ONLY,
         /** Original source metadata with no claim about image interpretation. */
         SOURCE_REFERENCE_ONLY,
-        INTERPRETATION_REQUIRED
+        INTERPRETATION_REQUIRED,
+        APPROVED_IDENTIFICATION
     }
 
     private static final class VisualAccumulator {

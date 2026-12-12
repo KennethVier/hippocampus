@@ -669,7 +669,7 @@ jobs:
 
           for suite, count in [
               ("ai.application.validation.Phase9VisualContractTests", 19),
-              ("learning.api.Phase9VisualPostgresIntegrationTests", 5),
+              ("learning.api.Phase9VisualPostgresIntegrationTests", 8),
               ("learning.api.Phase9VisualBrowserGate", 1),
               ("learning.api.Phase9FreshUploadGate", 1),
           ]:

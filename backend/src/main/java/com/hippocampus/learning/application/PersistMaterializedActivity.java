@@ -116,7 +116,7 @@ public class PersistMaterializedActivity {
                 && mission.objectives().stream().anyMatch(objective -> objective.id().equals(activity.learningObjectiveId())
                         && objective.visualIdentificationRequired())
                 && (figures == null || !figures.lockAuthorized(mission.userId(), mission.id(), activity.id()))) {
-            throw failure(ActivityMaterializationException.Reason.INVALID_SOURCE_REFERENCES,
+            throw failure(ActivityMaterializationException.Reason.FIGURE_UNAVAILABLE,
                     "The original figure is no longer available for this objective.");
         }
         return new Result(persisted, persisted.activities().stream()

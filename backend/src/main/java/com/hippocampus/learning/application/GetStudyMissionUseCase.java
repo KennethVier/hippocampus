@@ -123,7 +123,8 @@ public class GetStudyMissionUseCase {
             throw notFound();
         }
 
-        if (activity.activityType() == LearningActivityType.VISUAL && !"VISUAL_IDENTIFICATION_V1".equals(artifact.promptId())) {
+        if (activity.activityType() == LearningActivityType.VISUAL && !"VISUAL_IDENTIFICATION_V1".equals(artifact.promptId())
+                && !"VISUAL_IDENTIFICATION_V2".equals(artifact.promptId())) {
             return new CurrentActivity(
                     activity.id(), discriminator(activity.activityType()), activity.status(),
                     activity.difficulty() == null ? null : activity.difficulty().name(),

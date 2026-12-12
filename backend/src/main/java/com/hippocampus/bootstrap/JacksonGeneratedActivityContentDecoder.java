@@ -97,10 +97,12 @@ public final class JacksonGeneratedActivityContentDecoder
                 }
                 case VISUAL -> {
                     requireContract(artifactType, taskType, "QUESTION", "QUESTION_GENERATION");
-                    if (!"VISUAL_IDENTIFICATION_V1".equals(promptId) || !"1".equals(promptVersion)) {
+                    if (!("VISUAL_IDENTIFICATION_V1".equals(promptId) && "1".equals(promptVersion) || "VISUAL_IDENTIFICATION_V2".equals(promptId) && "2".equals(promptVersion))) {
                         throw new IllegalArgumentException("Unsupported visual identification contract");
                     }
-                    var value = objectMapper.readValue(contentPayload, VisualIdentificationResult.class);
+                    var stored = objectMapper.readTree(contentPayload).asObject();
+                    stored.remove("figureApprovalId");
+                    var value = objectMapper.treeToValue(stored, VisualIdentificationResult.class);
                     yield new Visual(value.sourceReferenceId(), value.question(),
                             value.options().stream().map(option -> new Option(option.id(), option.text())).toList(),
                             value.limitations());

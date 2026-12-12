@@ -40,7 +40,7 @@ class StudyMissionSourceCatalogIntegrationTests extends PostgresIntegrationTestS
                 assertThat(source.readiness()).isEqualTo(SourceReadiness.READY);
                 assertThat(source.groundedTextAvailable()).isTrue();
                 assertThat(source.visualAvailable()).isTrue();
-                assertThat(source.visualReliable()).isTrue();
+                assertThat(source.visualReliable()).as("legacy status carries no operator attestation").isFalse();
             });
 
             assertThat(catalog.resolve(

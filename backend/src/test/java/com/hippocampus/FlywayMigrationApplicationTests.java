@@ -76,6 +76,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("28");
         assertSuccessfulFlywayVersion("29");
         assertSuccessfulFlywayVersion("30");
+        assertSuccessfulFlywayVersion("31");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
@@ -134,6 +135,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("28");
         assertSuccessfulFlywayVersion("29");
         assertSuccessfulFlywayVersion("30");
+        assertSuccessfulFlywayVersion("31");
         assertNoFailedFlywayMigration();
         assertDomainTablesExist();
         assertLearningActivityCompatibilityColumns();
@@ -314,6 +316,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
         assertSuccessfulFlywayVersion("28");
         assertSuccessfulFlywayVersion("29");
         assertSuccessfulFlywayVersion("30");
+        assertSuccessfulFlywayVersion("31");
         assertNoFailedFlywayMigration();
         try (var connection = openPostgresConnection(); var statement = connection.createStatement()) {
             var after = new ArrayList<String>();
@@ -1073,6 +1076,7 @@ class FlywayMigrationApplicationTests extends PostgresIntegrationTestSupport {
                     "chunks",
                     "document_nodes",
                     "evidence_events",
+                    "figure_interpretation_approvals",
                     "generated_artifact_sources",
                     "generated_artifacts",
                     "index_generations",
