@@ -4,6 +4,7 @@ import com.hippocampus.materials.application.BrowseSources;
 import com.hippocampus.materials.infrastructure.persistence.JdbcSourceBrowser;
 
 import com.hippocampus.learning.port.MissionFigureRepository;
+import com.hippocampus.learning.port.MissionCitationAccess;
 import com.hippocampus.materials.infrastructure.persistence.JdbcMissionFigureRepository;
 import com.hippocampus.materials.port.BinaryObjectStore;
 
@@ -28,9 +29,16 @@ import com.hippocampus.materials.port.SourceReferenceRepository;
 public class SourceReferenceConfiguration {
     @Bean
     BrowseSources browseSources(CurrentUser user, JdbcClient jdbc, java.util.Optional<BinaryObjectStore> store,
-            SourceReferenceRepository references,
-            java.util.Optional<com.hippocampus.learning.application.GetStudyMissionUseCase> missions) {
-        return new BrowseSources(user, new JdbcSourceBrowser(jdbc), store, references, missions);
+            SourceReferenceRepository references) {
+        return new BrowseSources(user, new JdbcSourceBrowser(jdbc), store, references);
+    }
+
+    @Bean
+    MissionCitationAccess missionCitationAccess(BrowseSources sources) {
+        return (mission, activity, reference) -> {
+            var file = sources.citation(mission, activity, reference);
+            return new MissionCitationAccess.Source(file.mediaType(), file.write());
+        };
     }
 
     @Bean

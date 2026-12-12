@@ -14,6 +14,8 @@ it('only publishes a valid correlation identifier for unmapped failures', () => 
 })
 
 it.each([
+  ['STUDY_MISSION_INTENT_CONFLICT', 'Reload the topic'],
+  ['ACCESS_DENIED', 'Check your session'],
   ['ACTIVITY_RESPONSE_INVALID_RESPONSE', 'required fields'],
   ['ACTIVITY_MATERIALIZATION_INVALID_AI_CONTENT', 'assistance is unavailable'],
   ['STUDY_MISSION_SOURCE_NOT_FOUND', 'selected section'],

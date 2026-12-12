@@ -11,7 +11,7 @@ import { listMaterials, MATERIALS_PAGE_SIZE } from '../materials/api/materialsAp
 import { materialKeys } from '../materials/queries/materialQueries'
 import { displayMaterialStatus } from '../materials/materialPresentation'
 import { dimensionLabels, getProgress, progressKey } from '../progress/progressApi'
-import { listDueReviews, reviewKeys, reviewReason } from '../review/reviewApi'
+import { ReviewOpportunities } from '../review/ReviewOpportunities'
 import { launch, readSources, readWorkspace, type Sources, type Workspace } from './workspaceApi'
 import './workspace.css'
 
@@ -95,15 +95,8 @@ function RecentMaterials() {
 }
 
 function Reviews({ topicId, upcoming }: { topicId?: string, upcoming: Workspace['upcoming'] }) {
-  const reviews = useQuery({ queryKey: reviewKeys.due, queryFn: ({ signal }) => listDueReviews(signal) })
   return <section className="upcoming"><h2><StudioIcon name="Review" />Upcoming Reviews</h2>
-    <ReadState query={reviews} label="Reviews">{items => {
-      const due = items.filter(item => !topicId || item.topicId === topicId)
-      return due.length ? due.slice(0, 4).map(item => <p key={item.id}><strong>{item.subtopicName ?? item.topicName}</strong> {reviewReason(item.reason)}
-        <small>{item.startUnavailableReason === 'REVIEW_VISUAL_ASSESSMENT_UNSUPPORTED' ? 'Visual review is unavailable.' : item.startUnavailableReason ? 'Review unavailable.' : 'Eligible from ' + new Date(item.eligibleAt).toLocaleString()}</small></p>)
-        : <p>No reviews due in the current queue. Open Review to check for new opportunities.</p>
-    }}</ReadState>
-    {upcoming.map((item, index) => <p key={index}><strong>{item.topicName}</strong> {reviewReason(item.reason)} <small>Expected from {new Date(item.eligibleAt).toLocaleString()}</small></p>)}
+    <ReviewOpportunities key={topicId ?? 'home'} topicId={topicId} upcoming={upcoming} />
     <Link to="/review">Open Review <StudioIcon name="next" /></Link>
   </section>
 }
@@ -169,6 +162,6 @@ function Launch({ topicId, sources }: { topicId: string, sources: Sources }) {
     <Input label="Learning objective" name="objective" required maxLength={2000} pattern=".*\S.*" />
     <Input label="Available minutes" name="minutes" required type="number" min={1} max={1440} defaultValue={30} />
     <Button type="submit" disabled={start.isPending}>{start.isPending ? 'Checking mission…' : 'Start Study Mission'}</Button>
-    {start.isError && <p role="alert">{studentMessage(start.error, "Could not confirm the mission. Check the source and try again. Existing missions will reopen.")}</p>}
+    {start.isError && <p role="alert">{studentMessage(start.error, "Could not confirm the mission. Check the source and try again. Check the topic for an existing mission before retrying.")}</p>}
   </form>
 }

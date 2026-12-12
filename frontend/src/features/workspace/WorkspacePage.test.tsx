@@ -15,10 +15,17 @@ const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
 const missionId = 'bb4998fd-158f-4744-b50a-58ef3db0ffa3'
 const topic = { id, name: 'Physiology', subjectId: id, subjectName: 'Medicine', description: null, studiedAt: null }
 const source = { materialId: id, versionId: id, title: 'Notes', status: 'READY', documentNodeId: id, section: 'Vessels', available: true }
-function show(path: string, active = false) {
+const due = { id, topicId: id, topicName: topic.name, reason: 'RECENT_INCORRECT', eligibleAt: '2026-12-01T00:00:00Z',
+  priority: 'HIGH', subtopicId: null, subtopicName: null, conceptKey: null, startUnavailableReason: null }
+
+function show(path: string, active = false, pending = false) {
   const request = vi.mocked(apiClient.requestJson).mockImplementation(async url => {
+    if (url === '/api/reviews/refresh') {
+      pending = false
+      return [due]
+    }
     if (url.startsWith('/api/study-workspace')) return {
-      topics: [topic], upcoming: [], missions: active ? [{ id, topicId: id, name: topic.name, status: 'PAUSED', review: false }] : [],
+      topics: [topic], upcoming: pending ? [due] : [], missions: active ? [{ id, topicId: id, name: topic.name, status: 'PAUSED', review: false }] : [],
     }
     if (url.endsWith('/study-mission')) return { missionId }
     if (url.endsWith('/materials')) return { items: [source] }
@@ -61,4 +68,26 @@ it('offers one contextual resume link in the topic header for a paused mission',
   expect(resume).toHaveAttribute('href', '/missions/' + id)
   expect(screen.getAllByRole('link', { name: /Resume Study Mission/ })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: 'Start Study Mission' })).toBeNull()
+})
+
+it.each(['/home', '/topics/' + id])('checks pending availability explicitly on %s', async path => {
+  const request = show(path, false, true)
+  expect(await screen.findByText(/Expected from/)).toBeVisible()
+  expect(request.mock.calls.some(([url]) => url === '/api/reviews/refresh')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Check for reviews' }))
+  expect(await screen.findByText(/Available now/)).toBeVisible()
+  expect(screen.queryByText(/Expected from/)).toBeNull()
+})
+
+it('reports failed reconciliation and keeps unavailable visual reviews distinct from empty results', async () => {
+  const request = show('/home')
+  await screen.findByText(/Materials unavailable/)
+  const check = await screen.findByRole('button', { name: 'Check for reviews' })
+  request.mockRejectedValueOnce(new Error('private failure'))
+  fireEvent.click(check)
+  expect(await screen.findByText(/availability could not be confirmed/)).toBeVisible()
+  expect(screen.queryByText(/private failure|No reviews scheduled/)).toBeNull()
+  request.mockResolvedValueOnce([{ ...due, startUnavailableReason: 'REVIEW_VISUAL_ASSESSMENT_UNSUPPORTED' }])
+  fireEvent.click(screen.getByRole('button', { name: 'Retry review check' }))
+  expect(await screen.findByText(/Visual review is unavailable/)).toBeVisible()
 })

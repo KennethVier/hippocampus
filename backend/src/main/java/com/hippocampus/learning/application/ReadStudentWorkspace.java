@@ -24,7 +24,7 @@ public class ReadStudentWorkspace {
     public Summary summary(UUID mission) {
         UUID owner = user.authenticatedUser().userId();
         UUID topic = workspace.completedTopic(owner, mission).orElseThrow(TopicFailures::notFound);
-        return new Summary(topic, workspace.practice(owner, mission), workspace.opportunities(owner, topic, false));
+        return new Summary(topic, workspace.practice(owner, mission), workspace.pendingReviews(owner, topic));
     }
 
     public record Result(List<StudentWorkspace.Topic> topics, List<StudentWorkspace.Mission> missions,
@@ -35,7 +35,7 @@ public class ReadStudentWorkspace {
         UUID owner = user.authenticatedUser().userId();
         var topics = workspace.topics(owner, topic);
         if (topic != null && topics.isEmpty()) throw TopicFailures.notFound();
-        return new Result(topics, workspace.current(owner, topic), workspace.opportunities(owner, topic, true));
+        return new Result(topics, workspace.current(owner, topic), workspace.pendingReviews(owner, topic));
     }
 
     // Serialize launches from two tabs, including retries after a lost creation response.
@@ -44,7 +44,15 @@ public class ReadStudentWorkspace {
         UUID owner = user.authenticatedUser().userId();
         if (!workspace.lockTopic(owner, topic)) throw TopicFailures.notFound();
         var active = workspace.current(owner, topic);
-        if (!active.isEmpty()) return active.getFirst().id();
+        if (!active.isEmpty()) {
+            if (active.size() == 1 && !active.getFirst().review()
+                    && start.matchesLaunch(owner, active.getFirst().id(), topic, objective, minutes, material, version, node)) {
+                return active.getFirst().id();
+            }
+            throw new com.hippocampus.shared.domain.error.DomainConflictException(
+                    new com.hippocampus.shared.domain.error.ErrorCode("STUDY_MISSION_INTENT_CONFLICT"),
+                    "Another mission already exists for this topic.");
+        }
         var mission = start.execute(new StartStudyMissionUseCase.Command(
                 topic, null, objective, minutes, StudyMissionGroundingMode.STRICT_SOURCE,
                 List.of(new StartStudyMissionUseCase.SelectedSourceScope(material, node)))).mission();

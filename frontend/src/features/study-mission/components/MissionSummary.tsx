@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { z } from 'zod'
 import { apiClient } from '../../../api/apiClient'
 import { ReadState } from '../../../components/ui/ReadState'
-import { reviewReason } from '../../review/reviewApi'
+import { ReviewOpportunities } from '../../review/ReviewOpportunities'
 import '../../workspace/workspace.css'
 
 const summary = z.object({
@@ -45,8 +45,7 @@ export function MissionSummary({ id, review }: { id: string, review: boolean }) 
         {objectives.filter(objective => data.practice.some(row => row.outcome) && !data.practice.some(row => row.objective === objective && row.outcome))
           .map(objective => <p key={objective}>Insufficient evidence · {objective}</p>)}
         </div></section><section><h3>Expected reviews for this topic</h3>
-        {data.reviews.map((item, index) => <p key={index}>{reviewReason(item.reason)} Eligible from {new Date(item.eligibleAt).toLocaleString()}</p>)}
-        {!data.reviews.length && <p>No upcoming review recorded. Check Review for new opportunities.</p>}
+        <ReviewOpportunities topicId={data.topicId} upcoming={data.reviews} />
         </section><Link className="study-link" to={'/topics/' + data.topicId}>Continue Studying</Link>
       </>
     }}</ReadState>

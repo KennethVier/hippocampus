@@ -5,6 +5,7 @@ export function studentMessage(error: unknown, fallback: string): string {
   switch (error.code) {
     case 'AUTHENTICATION_REQUIRED': return 'Your session has expired. Sign in again.'
     case 'ACCESS_DENIED': return 'Access was denied. Check your session before trying again.'
+    case 'STUDY_MISSION_INTENT_CONFLICT': return 'A different mission is open. Reload the topic to resume it.'
     case 'VALIDATION_FAILED':
     case 'START_STUDY_MISSION_INVALID_COMMAND':
     case 'ACTIVITY_RESPONSE_INVALID_RESPONSE': return 'Check the required fields and try again.'

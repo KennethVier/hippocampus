@@ -1,6 +1,9 @@
 package com.hippocampus.learning.application;
 
 import com.hippocampus.learning.port.MissionFigureRepository;
+import com.hippocampus.learning.port.MissionCitationAccess;
+import com.hippocampus.learning.port.ActivityResponseContractRepository;
+import com.hippocampus.progress.port.StudentAttemptRepository;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +36,9 @@ public class GetStudyMissionUseCase {
             "GENERAL_GENERATED");
 
     private final MissionFigureRepository figures;
+    private final MissionCitationAccess citations;
+    private final StudentAttemptRepository attempts;
+    private final ActivityResponseContractRepository contracts;
     private final CurrentUser currentUser;
     private final StudyMissionRepository missions;
     private final GeneratedArtifactRepository artifacts;
@@ -52,6 +58,17 @@ public class GetStudyMissionUseCase {
             GeneratedArtifactRepository artifacts, GeneratedActivityContentDecoder contentDecoder,
             StudyMissionSourcePresentationRepository sourcePresentations,
             MissionFigureRepository figures) {
+        this(currentUser, missions, artifacts, contentDecoder, sourcePresentations, figures, null, null, null);
+    }
+
+    public GetStudyMissionUseCase(CurrentUser currentUser, StudyMissionRepository missions,
+            GeneratedArtifactRepository artifacts, GeneratedActivityContentDecoder contentDecoder,
+            StudyMissionSourcePresentationRepository sourcePresentations, MissionFigureRepository figures,
+            StudentAttemptRepository attempts, ActivityResponseContractRepository contracts,
+            MissionCitationAccess citations) {
+        this.citations = citations;
+        this.attempts = attempts;
+        this.contracts = contracts;
         this.figures = figures;
         this.currentUser = Objects.requireNonNull(currentUser, "currentUser must not be null");
         this.missions = Objects.requireNonNull(missions, "missions must not be null");
@@ -59,6 +76,20 @@ public class GetStudyMissionUseCase {
         this.contentDecoder = Objects.requireNonNull(contentDecoder, "contentDecoder must not be null");
         this.sourcePresentations = Objects.requireNonNull(
                 sourcePresentations, "sourcePresentations must not be null");
+    }
+
+    public record Citation(String mediaType, java.util.function.Consumer<java.io.OutputStream> write) {}
+
+    @Transactional(readOnly = true)
+    public Citation citation(UUID mission, UUID activity, UUID reference) {
+        var current = execute(mission).currentActivity();
+        if (citations == null || current == null || !activity.equals(current.id())
+                || ("VISUAL".equals(current.type()) && !"COMPLETED".equals(current.status()))
+                || current.sources().stream().noneMatch(source -> reference.equals(source.sourceReferenceId()))) {
+            throw notFound();
+        }
+        var source = citations.open(mission, activity, reference);
+        return new Citation(source.mediaType(), source.write());
     }
 
     public record Image(String mediaType, byte[] bytes) {}
@@ -150,13 +181,34 @@ public class GetStudyMissionUseCase {
                     "COMPLETED".equals(activity.status()) ? figure.caption() : null, visual.limitations());
             var citation = new SourcePresentation(figure.sourceReferenceId(), figure.materialTitle(), figure.page(), null);
             return new CurrentActivity(activity.id(), "VISUAL", activity.status(), activity.difficulty().name(),
-                    artifact.classification(), content, List.of(citation));
+                    artifact.classification(), content, List.of(citation), recorded(activity, ownerId));
         }
         return new CurrentActivity(
                 activity.id(), decoded instanceof GeneratedActivityContentDecoder.Retrieval
                         ? "RETRIEVAL" : discriminator(activity.activityType()), activity.status(),
                 activity.difficulty() == null ? null : activity.difficulty().name(),
-                artifact.classification(), content(decoded), sources);
+                artifact.classification(), content(decoded), sources,
+                decoded instanceof GeneratedActivityContentDecoder.Retrieval ? recorded(activity, ownerId) : null);
+    }
+
+    // Read the committed outcome and the exact feedback from the frozen, authorized MCQ contract.
+    private RecordedAnswer recorded(LearningActivity activity, UUID owner) {
+        if (!"COMPLETED".equals(activity.status()) || attempts == null || contracts == null) return null;
+        var rows = attempts.findOwnedByActivity(activity.id(), owner);
+        if (rows.size() != 1) return null;
+        var row = rows.getFirst();
+        String outcome = row.deterministicResult();
+        if (!("CORRECT".equals(outcome) || "INCORRECT".equals(outcome))
+                || !outcome.equals(row.evaluationStatus()) || row.responseText() == null) return null;
+        var contract = contracts.findValidatedForActivity(activity.id(), activity.generatedArtifactId(), owner)
+                .filter(value -> value.acceptsPilotSelection(row.responseText())).orElse(null);
+        if (contract == null) return null;
+        String feedback = contract.feedback() == null || contract.feedback().isBlank()
+                ? contract.expectedAnswer() : contract.feedback();
+        if (feedback == null || feedback.isBlank()) return null;
+        return new RecordedAnswer(row.responseText(), outcome, feedback,
+                "CORRECT".equals(outcome) ? contract.expectedConcepts() : List.of(),
+                "INCORRECT".equals(outcome) ? contract.expectedConcepts() : List.of());
     }
 
     private static CurrentActivity unavailableVisual(LearningActivity activity) {
@@ -219,7 +271,15 @@ public class GetStudyMissionUseCase {
             String difficulty,
             String classification,
             Content content,
-            List<SourcePresentation> sources) {}
+            List<SourcePresentation> sources, RecordedAnswer recordedAnswer) {
+        public CurrentActivity(UUID id, String type, String status, String difficulty, String classification,
+                               Content content, List<SourcePresentation> sources) {
+            this(id, type, status, difficulty, classification, content, sources, null);
+        }
+    }
+
+    public record RecordedAnswer(String optionId, String outcome, String feedback,
+                                 List<String> correctConcepts, List<String> missingConcepts) {}
 
     public sealed interface Content permits
             ExplanationContent, RetrievalContent, ConnectionContent, ApplicationContent, VisualContent, UnavailableVisual {}

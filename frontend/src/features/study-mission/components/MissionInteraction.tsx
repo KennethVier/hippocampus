@@ -25,6 +25,13 @@ export function MissionInteraction(props: MissionInteractionProps) {
   const [selectedOption, setSelectedOption] = useState('')
 
   const completed = activity.status === 'COMPLETED'
+  const recorded = completed ? activity.recordedAnswer : undefined
+  const live = props.submission?.activityId === activity.id ? props.submission : null
+  const feedback = live ?? (recorded && { ...recorded, misconceptions: [] })
+  const optionId = recorded?.optionId ?? selectedOption
+  const answer = optionId && activity.content && 'options' in activity.content
+    ? activity.content.options.find(option => option.id === optionId)?.text
+    : responseText.trim()
   const canContinue = completed
     || activity.type === 'FEEDBACK' || activity.type === 'REFLECTION'
     || (activity.type === 'EXPLANATION' && activity.content !== null)
@@ -42,7 +49,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
   return (
     <section aria-labelledby={`interaction-${activity.id}`} className="mission-interaction">
       <h2 className="sr-only" id={`interaction-${activity.id}`}>Your response</h2>
-      {props.submission?.activityId === activity.id ? <SubmissionFeedback submission={props.submission} /> : null}
+      {feedback ? <SubmissionFeedback submission={feedback} answer={answer} /> : null}
       {props.error ? <p className="mission-action-error" role="alert">{props.error}</p> : null}
 
       {responseKind ? (
@@ -115,10 +122,14 @@ function focusFeedback(node: HTMLDivElement | null) {
   node?.focus()
 }
 
-function SubmissionFeedback({ submission }: { submission: ActivitySubmission }) {
+function SubmissionFeedback({ submission, answer }: {
+  submission: Pick<ActivitySubmission, 'outcome' | 'feedback' | 'correctConcepts' | 'missingConcepts' | 'misconceptions'>
+  answer?: string
+}) {
   return (
     <div role="status" tabIndex={-1} ref={focusFeedback} data-outcome={submission.outcome} className="mission-feedback">
       <p className="mission-feedback-outcome">{displayLabel(submission.outcome)}</p>
+      {answer && <p>Your answer: <strong>{answer}</strong></p>}
       <p>{submission.feedback}</p>
       <FeedbackList heading="Correct concepts" items={submission.correctConcepts} />
       <FeedbackList heading="Concepts to revisit" items={submission.missingConcepts} />

@@ -64,6 +64,7 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
                 }
             }
             scenario.assertCompletedAndAdapted();
+            if (phase10Width > 0) Phase10BrowserGate.assertOrdinaryEvidence(scenario);
         }
     }
 

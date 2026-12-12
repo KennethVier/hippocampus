@@ -2528,7 +2528,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 # Phase 10 — Complete Student Learning Experience
 
-The approved [Interactive Learning Studio](design/DESIGN.md) visual update spans the existing Phase 10 flows. Product owner visual approval and gate evidence remain pending.
+The approved [Interactive Learning Studio](design/DESIGN.md) visual update spans the existing Phase 10 flows. The product owner approved the [rendered Direction B implementation](https://drive.google.com/drive/folders/1N9bAONaNmdqfMW26-kO3hjcb_4uQGpvx) at `b1b7d54`. Technical acceptance remains pending.
 
 **Primary goal:** All core capabilities form one accessible, responsive, guided student experience.
 
@@ -2690,18 +2690,18 @@ The approved [Interactive Learning Studio](design/DESIGN.md) visual update spans
 ## P10-10 — Phase 10 complete UX gate
 
 - **Workstream:** Gate
-- **Priority:** 26
+- **Priority:** Must
 - **Status:** In Progress
-- **Goal:** Prove full user journey feels like one product.
-- **Build:** Login → home → subject/topic → material → mission → review/progress on desktop/mobile.
-- **How it works:** All P10
-- **Dependencies:** Full Playwright journey/accessibility review.
-- **Tests / validation:** Hippocampus feels coherent, not a feature collection.
-- **Expected result:** Gate evidence recorded.
-- **Definition of Done:** Must
-- **Authority:** Documents 
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Goal:** Prove that the full journey works as one coherent learning application.
+- **Build:** Login → Home → Subject → Topic → Material → Study Mission → activities → feedback → completion → Progress → Review.
+- **How it works:** Exercise authenticated desktop and mobile journeys with deterministic fixtures and inspect the recorded evidence.
+- **Dependencies:** P10-01 through P10-09.
+- **Tests / validation:** Full Playwright journeys, accessibility review and representative-device performance evidence.
+- **Expected result:** The core student journey meets the exit criteria in Document 26 §19.
+- **Definition of Done:** Gate evidence recorded after independent reviews and authorized merge.
+- **Authority:** Document 26 §19 and Document 25.
+- **Evidence / link:** [PR #250](https://github.com/KennethVier/hippocampus/pull/250). [Quality #719](https://github.com/KennethVier/hippocampus/actions/runs/48968876319) passed on reviewed baseline `2d3d9ec94ff6df4e77007ee3ac974254a7d422e9` only.
+- **Notes / blockers:** Independent implementation review required changes. Remediation requires exact-head CI, independent implementation re-review, independent security review and [manual accessibility and performance evidence](testing/phase-10-ux-gate.md).
 
 # Phase 11 — Security + Reliability Hardening
 

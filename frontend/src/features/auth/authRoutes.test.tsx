@@ -37,6 +37,7 @@ describe('authentication routes', () => {
   it('does not misclassify a network failure as logged out', async () => {
     const client = createAppQueryClient()
     client.setQueryData(['subjects', 'USER_A'], ['USER_A_PRIVATE_SUBJECT'])
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline')))
     const router = renderRoute('/home', client)
     expect(await screen.findByText("We couldn't check your session.")).toBeInTheDocument()

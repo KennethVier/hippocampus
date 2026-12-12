@@ -61,17 +61,16 @@ public record JdbcStudentWorkspace(JdbcClient jdbc) implements StudentWorkspace 
                 """).params(owner, mission).query(Practice.class).list();
     }
 
-    public List<Opportunity> opportunities(UUID owner, UUID topic, boolean pendingOnly) {
+    public List<Opportunity> pendingReviews(UUID owner, UUID topic) {
         return jdbc.sql("""
                 SELECT t.name AS topic_name,r.reason_code AS reason,r.eligible_at
                 FROM review_records r JOIN topics t ON r.topic_id=t.id AND t.status='ACTIVE'
                 JOIN subjects s ON s.id=t.subject_id AND s.user_id=r.user_id AND s.status='ACTIVE'
                 WHERE r.user_id=:owner AND (CAST(:topic AS uuid) IS NULL OR r.topic_id=:topic)
-                    AND (r.status='PENDING' OR (NOT :pendingOnly AND r.status='AVAILABLE'))
+                    AND r.status='PENDING'
                     AND r.completed_at IS NULL
                 ORDER BY r.eligible_at,r.id LIMIT 5
                 """).param("owner", owner).param("topic", topic, java.sql.Types.OTHER)
-                .param("pendingOnly", pendingOnly)
                 .query((rs, index) -> new Opportunity(rs.getString("topic_name"),rs.getString("reason"),
                         rs.getObject("eligible_at", OffsetDateTime.class).toInstant())).list();
     }

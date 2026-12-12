@@ -57,14 +57,14 @@ export function MaterialDetailPage() {
       <dt>Added</dt><dd>{new Date(current.createdAt).toLocaleString()}</dd>
       <dt>Last updated</dt><dd>{new Date(current.updatedAt).toLocaleString()}</dd>
     </dl>
-    {processing.isError && <div role="alert">Readiness unavailable. <Button onClick={() => void processing.refetch()}>Try again</Button></div>}
+    {processing.isError && <div role="alert">{studentMessage(processing.error, 'Readiness unavailable.')} <Button onClick={() => void processing.refetch()}>Try again</Button></div>}
     {processing.isPending && <Skeleton label="Checking readiness" />}
     {processing.data?.structureAvailable && structure.isPending && <Skeleton label="Loading structure" />}
     {processingReady && processing.data.readiness === 'FAILED' && <Link to="/materials">Upload a replacement material</Link>}
     {processingReady && ['READY', 'PARTIALLY_READY'].includes(processing.data.readiness) &&
       (!processing.data.structureAvailable || (structure.isSuccess && !structure.data.available)) &&
       <p>No detected structure is available.</p>}
-    {structure.isError && <div role="alert">Structure unavailable. <Button onClick={() => void structure.refetch()}>Try again</Button></div>}
+    {structure.isError && <div role="alert">{studentMessage(structure.error, 'Structure unavailable.')} <Button onClick={() => void structure.refetch()}>Try again</Button></div>}
     <SourceBrowser key={id + processing.data?.versionId} material={id} version={processingReady && ["READY","PARTIALLY_READY"].includes(processing.data.readiness) ? processing.data.versionId : null} root={processingReady && processing.data.structureAvailable && structure.isSuccess && structure.data.available ? structureRoot : null} />
     <DeleteMaterialConfirmation name={current.title} open={deleteOpen} pending={deletion.isPending} error={deletion.error ? deleteErrorMessage(deletion.error) : undefined} onClose={() => setDeleteOpen(false)} onConfirm={() => deletion.mutate(current.id)} />
   </section>

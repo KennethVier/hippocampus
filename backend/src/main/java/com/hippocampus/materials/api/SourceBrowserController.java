@@ -37,12 +37,6 @@ public class SourceBrowserController {
         send(sources.original(material, version), response);
     }
 
-    @GetMapping("/api/study-missions/{mission}/activities/{activity}/citations/{reference}")
-    void citation(@PathVariable UUID mission, @PathVariable UUID activity, @PathVariable UUID reference,
-                  HttpServletResponse response) throws IOException {
-        send(sources.citation(mission, activity, reference), response);
-    }
-
     private static void send(BrowseSources.File file, HttpServletResponse response) throws IOException {
         response.setHeader("Cache-Control", "private, no-store");
         response.setHeader("Content-Security-Policy", "sandbox");

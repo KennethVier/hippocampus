@@ -4,7 +4,6 @@ import java.io.OutputStream;
 import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
-import com.hippocampus.learning.application.GetStudyMissionUseCase;
 import org.springframework.transaction.annotation.Transactional;
 import com.hippocampus.identity.port.CurrentUser;
 import com.hippocampus.materials.port.BinaryObjectStore;
@@ -12,15 +11,12 @@ import com.hippocampus.materials.port.SourceBrowser;
 import com.hippocampus.materials.port.SourceReferenceRepository;
 
 public class BrowseSources {
-    private final Optional<GetStudyMissionUseCase> missions;
     private final CurrentUser user;
     private final SourceBrowser browser;
     private final Optional<BinaryObjectStore> storage;
     private final SourceReferenceRepository references;
 
-    public BrowseSources(CurrentUser user, SourceBrowser browser, Optional<BinaryObjectStore> storage, SourceReferenceRepository references,
-                         Optional<GetStudyMissionUseCase> missions) {
-        this.missions = missions;
+    public BrowseSources(CurrentUser user, SourceBrowser browser, Optional<BinaryObjectStore> storage, SourceReferenceRepository references) {
         this.user = user;
         this.browser = browser;
         this.storage = storage;
@@ -57,12 +53,6 @@ public class BrowseSources {
     }
 
     public File citation(UUID mission, UUID activity, UUID reference) {
-        var current = missions.orElseThrow(MaterialFailures::notFound).execute(mission).currentActivity();
-        if (current == null || !activity.equals(current.id())
-                || ("VISUAL".equals(current.type()) && !"COMPLETED".equals(current.status()))
-                || current.sources().stream().noneMatch(s -> reference.equals(s.sourceReferenceId()))) {
-            throw MaterialFailures.notFound();
-        }
         UUID owner = user.authenticatedUser().userId();
         if (!browser.canOpenCitation(owner, mission, activity, reference)) throw MaterialFailures.notFound();
         var source = references.resolveAuthorized(owner, reference)

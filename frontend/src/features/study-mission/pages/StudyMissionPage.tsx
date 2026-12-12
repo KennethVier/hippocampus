@@ -62,7 +62,7 @@ function Mission({ missionId }: { missionId: string }) {
 
       {studyMission.notice ? <div className="mission-conflict" role="status"><span>{studyMission.notice}</span><Button onClick={studyMission.dismissNotice} variant="tertiary">Dismiss</Button></div> : null}
       {studyMission.conflictReloadFailed ? <div className="mission-refetch-error" role="alert"><span>{studyMission.conflictReloadMessage}</span><Button disabled={studyMission.isReloadingConflict} onClick={() => void studyMission.reloadMissionState()} variant="secondary">{studyMission.isReloadingConflict ? 'Reloading…' : 'Reload mission state'}</Button></div> : null}
-      {mission.isError && mission.data !== undefined && !studyMission.conflictStale ? <div className="mission-refetch-error" role="alert"><span>The latest mission state could not be loaded.</span><Button onClick={() => void mission.refetch()} variant="secondary">Try again</Button></div> : null}
+      {mission.isError && mission.data !== undefined && !studyMission.conflictStale ? <div className="mission-refetch-error" role="alert"><span>{studentMessage(mission.error, 'The latest mission state could not be loaded.')}</span><Button onClick={() => void mission.refetch()} variant="secondary">Try again</Button></div> : null}
 
       {current.status === "COMPLETED" ? <MissionSummary id={current.id} review={!!current.reviewMission} />
         : current.status === "STOPPED" ? <section><h2>Mission stopped</h2><Link to="/home">Return home</Link></section>
@@ -80,7 +80,7 @@ function Mission({ missionId }: { missionId: string }) {
         <div className="mission-learning-layout">
           <div className="mission-stage" key={current.currentActivity.id}>
             <ActivityPanel type={current.currentActivity.type} review={!!current.reviewMission}
-              outcome={studyMission.submission?.activityId === current.currentActivity.id ? studyMission.submission.outcome : undefined} />
+              outcome={studyMission.submission?.activityId === current.currentActivity.id ? studyMission.submission.outcome : current.currentActivity.recordedAnswer?.outcome} />
             <div className="mission-main-column">
               <ActivityRenderer interactive={current.currentActivity.type === "RETRIEVAL" && current.currentActivity.content?.subtype === "MCQ"} activity={current.currentActivity} />
               <MissionInteraction

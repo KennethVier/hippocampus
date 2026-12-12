@@ -122,7 +122,7 @@
   align-items: center;
   gap: .75rem;
   padding: 1rem;
-  border: 2px solid var(--hc-color-border-subtle);
+  border: 2px solid var(--hc-color-border-strong);
   box-shadow: 0 4px var(--hc-color-border-subtle);
   border-radius: 1rem;
   font-weight: 700;

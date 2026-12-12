@@ -79,6 +79,7 @@ test('authenticated learning journey, recovery and private evidence', async ({ p
   await link('Review source · Ready').click()
   await expect(page.getByText(/Grounded text available/)).toBeVisible()
   await checkPage(page)
+  const materialUrl = page.url()
   await link(topic).click()
   await link('Open Review').click()
   await page.getByRole('button', { name: /Start review/i }).click()
@@ -102,7 +103,27 @@ test('authenticated learning journey, recovery and private evidence', async ({ p
   }
   const first = page.getByRole('radio', { name: 'First' })
   await expect(page.getByText('First', { exact: true })).toHaveCount(1)
-  await first.check()
+  await expect(first).toBeVisible()
+  const contrast = await first.evaluate(input => {
+    const label = input.closest('label')!
+    const luminance = (color: string) => {
+      const channels = color.match(/\d+/g)!.slice(0, 3).map(value => {
+        const c = Number(value) / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+    }
+    let panel: Element = label
+    while (getComputedStyle(panel).backgroundColor === 'rgba(0, 0, 0, 0)' && panel.parentElement) panel = panel.parentElement
+    const edge = luminance(getComputedStyle(label).borderTopColor)
+    const fill = luminance(getComputedStyle(panel).backgroundColor)
+    return (Math.max(edge, fill) + 0.05) / (Math.min(edge, fill) + 0.05)
+  })
+  expect(contrast).toBeGreaterThanOrEqual(3)
+  await first.focus()
+  await first.press('Space')
+  await expect(first).toBeFocused()
+  await expect(first).toBeChecked()
   await page.setViewportSize({ width: 768, height: 1024 })
   await checkPage(page)
   await expect(first).toBeChecked()
@@ -148,4 +169,57 @@ test('authenticated learning journey, recovery and private evidence', async ({ p
   await nav.getByText('Review').click()
   await expect(page.getByRole('heading', { name: 'No reviews due' })).toBeVisible()
   await checkPage(page)
+
+  // Use a fresh topic and the ordinary launch path, independent of the adaptive review fixture.
+  await page.unroute('**/activities/*/responses')
+  await page.goto(materialUrl)
+  await button('Change topic').click()
+  await page.getByRole('combobox', { name: 'Subject' }).selectOption({ label: 'Ordinary practice' })
+  await page.getByRole('combobox', { name: 'Topic' }).selectOption({ label: 'Ordinary practice' })
+  await expect(link('Ordinary practice')).toBeVisible()
+  await button('Link to topic').click()
+  await link('Return to topic').click()
+  await page.getByLabel('Study source').selectOption({ label: 'Review source' })
+  await page.getByLabel('Learning objective').fill('Explain the recorded observation')
+  await page.getByLabel('Available minutes').fill('35')
+  await button('Start Study Mission').click()
+  await expect(page.getByText('35 min')).toBeVisible()
+  await button('Prepare activity').click()
+  await expect(page.getByRole('heading', { name: 'Explanation', exact: true })).toBeVisible()
+  await button('Continue').click()
+
+  let ordinaryWrites = 0
+  await page.route('**/activities/*/responses', async route => {
+    if (route.request().method() !== 'POST' || ++ordinaryWrites !== 1) return route.continue()
+    const committed = await route.fetch()
+    expect(committed.status()).toBe(200)
+    await committed.dispose()
+    await route.abort('connectionreset')
+  })
+  for (let step = 0; step < 4; step++) {
+    await first.check()
+    await button('Submit response').click()
+    if (step === 0) {
+      await expect(page.getByText(/action was interrupted/i)).toBeVisible()
+      await expect(page.getByText('Correct', { exact: true })).toBeVisible()
+      await page.reload()
+    }
+    await expect(page.getByText('Correct', { exact: true })).toBeVisible()
+    await expect(page.locator('.mission-feedback')).toContainText('Your answer: First')
+    await expect(button('Submit response')).toHaveCount(0)
+    await button('Continue').click()
+  }
+  expect(ordinaryWrites).toBe(4)
+  for (const name of ['Feedback', 'Reflection']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await button('Continue').click()
+  }
+  await expect(page.getByRole('heading', { name: 'Mission complete' })).toBeVisible()
+  await expect(page.getByText('Strength shown')).toHaveCount(4)
+  await button('Check for reviews').click()
+  await expect(page.getByText(/Review queue updated|No reviews scheduled/)).toBeVisible()
+  await link('View Progress').click()
+  await expect(page.getByText(/Ordinary practice/).first()).toBeVisible()
+  await nav.getByText('Review').click()
+  await expect(page.getByRole('heading', { name: 'Due reviews' })).toBeVisible()
 })

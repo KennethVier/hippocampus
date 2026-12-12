@@ -200,6 +200,24 @@ describe('StudyMissionPage', () => {
     expect(await screen.findByText(submission.feedback)).toBeInTheDocument()
     expect(screen.getByText(submission.feedback).closest('[role="status"]')).toHaveFocus()
     expect(screen.getByText('Correct')).toBeInTheDocument()
+    expect(screen.getByText('Increased stroke volume')).toBeVisible()
+  })
+
+  it.each(['CORRECT', 'INCORRECT'] as const)('restores %s feedback on reload without another submission', async outcome => {
+    const submit = vi.spyOn(api, 'submitActivityResponse')
+    vi.spyOn(api, 'getStudyMission').mockResolvedValue({
+      ...retrievalMission, currentActivity: {
+        ...retrievalMission.currentActivity, status: 'COMPLETED',
+        recordedAnswer: { optionId: outcome === 'CORRECT' ? 'option-b' : 'option-a', outcome,
+          feedback: 'Recorded explanation', correctConcepts: [], missingConcepts: [] },
+      },
+    })
+    renderMission()
+    expect(await screen.findByText('Recorded explanation')).toBeVisible()
+    expect(screen.getByText(outcome === 'CORRECT' ? 'Increased stroke volume' : 'Reduced heart rate')).toBeVisible()
+    expect(screen.getByText(outcome === 'CORRECT' ? 'Correct' : 'Incorrect')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Submit response' })).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it('submits a short-answer retrieval response as responseText', async () => {

@@ -9,7 +9,7 @@ public interface StudentWorkspace {
     record Opportunity(String topicName, String reason, Instant eligibleAt) {}
     java.util.Optional<UUID> completedTopic(UUID owner, UUID mission);
     List<Practice> practice(UUID owner, UUID mission);
-    List<Opportunity> opportunities(UUID owner, UUID topic, boolean pendingOnly);
+    List<Opportunity> pendingReviews(UUID owner, UUID topic);
     record Topic(UUID id, String name, String description, UUID subjectId, String subjectName, Instant studiedAt) {}
     record Mission(UUID id, UUID topicId, String name, String status, boolean review) {}
     List<Topic> topics(UUID owner, UUID topic);

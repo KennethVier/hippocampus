@@ -1,3 +1,4 @@
+import { studentMessage } from '../../../api/studentMessage'
 import { ChooseTopic } from './ChooseTopic'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -59,7 +60,7 @@ function Association({ path, topic, selected, clear }: { path: string, topic: st
     <p role="status">Study in <Link to={'/topics/' + topic}>{data.topics[0]?.name}</Link> · {selected ? label(selected) : 'Whole document'}</p>
     {selected && <Button variant="tertiary" onClick={clear}>Use whole document</Button>}
     <Button disabled={association.isPending} onClick={() => association.mutate(selected?.id ?? null)}>Link to topic</Button>
-    {association.variables === (selected?.id ?? null) && association.isError && <p role="alert">Could not link this scope. Check your connection or choose a section containing usable text.</p>}
+    {association.variables === (selected?.id ?? null) && association.isError && <p role="alert">{studentMessage(association.error, 'Could not link this scope. Check your connection or choose a section containing usable text.')}</p>}
     {association.variables === (selected?.id ?? null) && association.isSuccess && <p role="status">Linked. <Link to={'/topics/' + topic}>Return to topic</Link></p>}
   </div>}</ReadState>
 }

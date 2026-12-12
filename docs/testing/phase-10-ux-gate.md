@@ -28,6 +28,13 @@ Status **Pending**. Record the exact published SHA, run URL, reviewer, date, env
 - With keyboard and screen reader, expand topic observations and explanation points. Confirm limitations remain visible, the source drawer restores focus and each choice is announced once.
 - Submit a correct and incorrect answer. Confirm the evaluated result receives focus, Continue leads to a single new activity and the summary reflects the recorded outcomes. Check clinical case and task reading order and pre-feedback visual answer privacy.
 
+## Independent review remediation
+
+- [ ] Verify both authenticated widths on the remediation SHA. Exercise ordinary topic association, source selection, objective and time entry, preparation, assessment, feedback and completion in addition to review resumption.
+- [ ] Verify that a lost acknowledgement after a committed response restores the recorded option and evaluation on reload, with one attempt and evidence event per assessed activity. Confirm the unselected choice boundary contrast check runs.
+- [ ] Confirm the student-initiated review check reconciles the server queue. Pending dates come from the workspace and availability comes from Review.
+- [ ] Record independent re-review and security decisions. Quality #719 applies only to the pre-remediation baseline.
+
 ## Direction B manual review (pending)
 
 Record the implementation SHA, device, browser, assistive technology and findings for each check.
