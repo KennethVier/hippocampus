@@ -6,8 +6,13 @@ import { apiClient } from '../../../api/apiClient'
 import { createAppQueryClient } from '../../../app/providers/queryClient'
 import { MissionSummary } from './MissionSummary'
 
+vi.mock('../../../api/apiClient', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../api/apiClient')>()
+  return { ...actual, apiClient: { ...actual.apiClient, requestJson: vi.fn() } }
+})
+
 const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.mocked(apiClient.requestJson).mockReset() })
 
 it.each([
   [null, 'Insufficient evidence'],
@@ -15,7 +20,7 @@ it.each([
   ['PARTIAL', 'Partial evidence'],
   ['CORRECT', 'Strength shown'],
 ])('presents the recorded outcome %s without inventing a grade', async (outcome, expected) => {
-  vi.spyOn(apiClient, 'requestJson').mockResolvedValue({
+  vi.mocked(apiClient.requestJson).mockResolvedValue({
     topicId: id, practice: [{ objective: 'Trace flow', activity: 'APPLICATION_ATTEMPT', outcome }], reviews: [],
   })
   render(<QueryClientProvider client={createAppQueryClient()}><MemoryRouter><MissionSummary id={id} review={false} /></MemoryRouter></QueryClientProvider>)

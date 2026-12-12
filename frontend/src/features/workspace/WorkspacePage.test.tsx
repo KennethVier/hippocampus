@@ -6,27 +6,34 @@ import { createAppQueryClient } from '../../app/providers/queryClient'
 import { apiClient } from '../../api/apiClient'
 import { WorkspacePage } from './WorkspacePage'
 
+vi.mock('../../api/apiClient', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../api/apiClient')>()
+  return { ...actual, apiClient: { ...actual.apiClient, requestJson: vi.fn() } }
+})
+
 const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+const missionId = 'bb4998fd-158f-4744-b50a-58ef3db0ffa3'
 const topic = { id, name: 'Physiology', subjectId: id, subjectName: 'Medicine', description: null, studiedAt: null }
 const source = { materialId: id, versionId: id, title: 'Notes', status: 'READY', documentNodeId: id, section: 'Vessels', available: true }
 function show(path: string, active = false) {
-  const request = vi.spyOn(apiClient, 'requestJson').mockImplementation(async url => {
+  const request = vi.mocked(apiClient.requestJson).mockImplementation(async url => {
     if (url.startsWith('/api/study-workspace')) return {
       topics: [topic], upcoming: [], missions: active ? [{ id, topicId: id, name: topic.name, status: 'PAUSED', review: false }] : [],
     }
-    if (url.endsWith('/study-mission')) return { missionId: id }
+    if (url.endsWith('/study-mission')) return { missionId }
     if (url.endsWith('/materials')) return { items: [source] }
     if (url.startsWith('/api/materials?')) throw new Error('private')
-    return []
+    if (url === '/api/reviews' || url === '/api/progress') return []
+    throw new Error('Unexpected request: ' + url)
   })
   render(<QueryClientProvider client={createAppQueryClient()}><MemoryRouter initialEntries={[path]}>
     <Routes><Route path="/topics/:topicId" element={<WorkspacePage />} />
       <Route path="/home" element={<WorkspacePage />} />
-      <Route path="/missions/:id" element={<h1>Activity</h1>} /></Routes>
+      <Route path={'/missions/' + (active ? id : missionId)} element={<h1>Activity</h1>} /></Routes>
   </MemoryRouter></QueryClientProvider>)
   return request
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); vi.mocked(apiClient.requestJson).mockReset() })
 
 it('resumes an existing mission without treating failed materials as empty', async () => {
   const request = show('/home', true)

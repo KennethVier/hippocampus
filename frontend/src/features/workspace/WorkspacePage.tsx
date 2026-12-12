@@ -24,23 +24,23 @@ export function WorkspacePage() {
   })
   if (!valid) return <><h1>Topic</h1><p role="alert">Topic unavailable.</p><Link to="/subjects">Back to Subjects</Link></>
   return <div className={topicId ? 'workspace topic-workspace' : 'workspace home-workspace'} key={topicId}>
-    {!topicId && <header className="welcome">
+    {!topicId && <div className="welcome">
       <h1 aria-label="Home">Learning <em>studio.</em></h1>
       <Link to="/subjects" aria-label="Quick Start Topic"><span>Quick Start Topic</span><StudioIcon name="add" /></Link>
-    </header>}
+    </div>}
     {topicId && !workspace.isSuccess && <h1>Topic</h1>}
     <div className={topicId ? 'topic-grid' : 'studio-grid'}>
       <ReadState query={workspace} label={topicId ? 'Topic' : 'Study history'}>{data => {
         const topic = data.topics[0]
         const recent = data.topics.filter(item => item.studiedAt)
         return <>
-          {topicId && topic && <header className="workspace-focus topic-hero">
+          {topicId && topic && <div className="workspace-focus topic-hero">
             <StudioArt symbol="heart" />
             <Link to={'/subjects/' + topic.subjectId}>{topic.subjectName}</Link>
             <h1>{topic.name}</h1>
             {topic.description && <p>{topic.description}</p>}
             <ResumeLinks missions={data.missions} />
-          </header>}
+          </div>}
           {data.missions.length > 0 ? (!topicId || !topic) && <Current missions={data.missions} /> : !topicId &&
             <section className="workspace-focus"><StudioArt symbol="book" /><h2>Quick Start Topic</h2>
               {topic ? <><p>Choose a topic to set your objective and study time.</p>
