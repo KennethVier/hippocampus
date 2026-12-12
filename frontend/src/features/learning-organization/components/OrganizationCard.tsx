@@ -22,7 +22,7 @@ export function OrganizationCard({ kind, name, description, detailPath, headingL
         {description ? <p>{description}</p> : null}
       </div>
       <div className="organization-actions">
-        {detailPath ? <Link className="organization-link-action" to={detailPath}>Open Subject</Link> : null}
+        {detailPath ? <Link className="organization-link-action" to={detailPath}>Open {kind}</Link> : null}
         <Button onClick={onEdit} variant="tertiary">Edit {kind}</Button>
         <Button onClick={onArchive} variant="tertiary">Archive {kind}</Button>
       </div>

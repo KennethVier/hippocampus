@@ -1,0 +1,48 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, expect, it, vi } from 'vitest'
+import { createAppQueryClient } from '../../app/providers/queryClient'
+import { apiClient } from '../../api/apiClient'
+import { WorkspacePage } from './WorkspacePage'
+
+const id = '3f2504e0-4f89-41d3-9a0c-0305e82c3301'
+const topic = { id, name: 'Physiology', subjectId: id, subjectName: 'Medicine', description: null, studiedAt: null }
+const source = { materialId: id, versionId: id, title: 'Notes', status: 'READY', documentNodeId: id, section: 'Vessels', available: true }
+function show(path: string, active = false) {
+  const request = vi.spyOn(apiClient, 'requestJson').mockImplementation(async url => {
+    if (url.startsWith('/api/study-workspace')) return {
+      topics: [topic], upcoming: [], missions: active ? [{ id, topicId: id, name: topic.name, status: 'PAUSED', review: false }] : [],
+    }
+    if (url.endsWith('/study-mission')) return { missionId: id }
+    if (url.endsWith('/materials')) return { items: [source] }
+    if (url.startsWith('/api/materials?')) throw new Error('private')
+    return []
+  })
+  render(<QueryClientProvider client={createAppQueryClient()}><MemoryRouter initialEntries={[path]}>
+    <Routes><Route path="/topics/:topicId" element={<WorkspacePage />} />
+      <Route path="/home" element={<WorkspacePage />} />
+      <Route path="/missions/:id" element={<h1>Activity</h1>} /></Routes>
+  </MemoryRouter></QueryClientProvider>)
+  return request
+}
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+it('resumes an existing mission without treating failed materials as empty', async () => {
+  const request = show('/home', true)
+  expect(await screen.findByText(/Materials unavailable/)).toBeVisible()
+  expect(screen.queryByText(/Add your first/)).toBeNull()
+  fireEvent.click(screen.getByRole('link', { name: /Resume Study Mission/ }))
+  expect(await screen.findByRole('heading', { name: 'Activity' })).toBeVisible()
+  expect(request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+})
+
+it('launches the mapped section with the entered objective and server-selected mission id', async () => {
+  const request = show('/topics/' + id)
+  fireEvent.change(await screen.findByLabelText('Learning objective'), { target: { value: 'Explain flow' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Start Study Mission' }))
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/topics/' + id + '/study-mission', {
+    method: 'POST', body: { objective: 'Explain flow', minutes: 30, materialId: id, versionId: id, documentNodeId: id },
+  }))
+  expect(await screen.findByRole('heading', { name: 'Activity' })).toBeVisible()
+})

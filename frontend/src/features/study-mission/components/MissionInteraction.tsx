@@ -40,7 +40,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
 
   return (
     <section aria-labelledby={`interaction-${activity.id}`} className="mission-interaction">
-      <h2 id={`interaction-${activity.id}`}>Your response</h2>
+      <h2 className="sr-only" id={`interaction-${activity.id}`}>Your response</h2>
       {props.submission?.activityId === activity.id ? <SubmissionFeedback submission={props.submission} /> : null}
       {props.error ? <p className="mission-action-error" role="alert">{props.error}</p> : null}
 
@@ -71,7 +71,7 @@ export function MissionInteraction(props: MissionInteractionProps) {
               label="Response"
               maxLength={8000}
               onChange={(event) => setResponseText(event.target.value)}
-              rows={6}
+              rows={4}
               value={responseText}
             />
           )}
@@ -108,9 +108,13 @@ function responseKindFor(activity: StudyMissionActivity): 'choice' | 'text' | nu
   return activity.content.subtype === 'MCQ' && activity.content.options.length > 0 ? 'choice' : 'text'
 }
 
+function focusFeedback(node: HTMLDivElement | null) {
+  node?.focus()
+}
+
 function SubmissionFeedback({ submission }: { submission: ActivitySubmission }) {
   return (
-    <div aria-live="polite" className="mission-feedback">
+    <div role="status" tabIndex={-1} ref={focusFeedback} data-outcome={submission.outcome} className="mission-feedback">
       <p className="mission-feedback-outcome">{displayLabel(submission.outcome)}</p>
       <p>{submission.feedback}</p>
       <FeedbackList heading="Correct concepts" items={submission.correctConcepts} />
@@ -122,7 +126,7 @@ function SubmissionFeedback({ submission }: { submission: ActivitySubmission }) 
 
 function FeedbackList({ heading, items }: { heading: string; items: string[] }) {
   if (items.length === 0) return null
-  return <div><h3>{heading}</h3><ul>{items.map((item) => <li key={item}>{item}</li>)}</ul></div>
+  return <div className="feedback-detail"><h3>{heading}</h3><ul>{items.map((item) => <li key={item}>{item}</li>)}</ul></div>
 }
 
 function displayLabel(value: string) {

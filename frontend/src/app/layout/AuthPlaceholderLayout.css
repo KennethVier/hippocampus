@@ -111,3 +111,42 @@ body {
     padding: 1rem;
   }
 }
+
+.app-header, .header-actions { flex-wrap: wrap; }
+.app-header { background: var(--hc-color-surface); }
+.app-body { max-width: 90rem; margin-inline: auto; }
+.navigation-link { min-height: 44px; text-decoration: none; border-radius: var(--hc-radius); }
+.navigation-link:hover { text-decoration: underline; }
+.navigation-link-active { background: var(--hc-color-soft-teal); }
+.app-shell .study-link { color: var(--hc-color-on-primary); }
+.app-shell :is(.main-content,.app-header) { overflow-wrap: anywhere; }
+.main-content :is(section,article,div,form,header,fieldset,dl,li,button) { min-inline-size: 0; }
+.main-content :is(button,input,select,textarea), dialog :is(button,input,select,textarea) {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+.main-content :is(.mission-header,.mission-conflict,.mission-refetch-error,.mission-sources-heading) { flex-wrap: wrap; }
+.main-content :is(.mission-explanation,.recap p,.mission-interaction p) { max-width: 70ch; }
+@media (max-width: 48rem) {
+  .app-header { gap: .5rem; justify-content: space-between; padding: .75rem 1rem; }
+  .primary-navigation { padding: .25rem .5rem; }
+  .primary-navigation ul { justify-content: center; }
+  .navigation-link { display: grid; place-items: center; font-size: .9375rem; }
+  .main-content { padding: 1.25rem; }
+  .main-content :is(.mission-learning-layout,.mission-main-column,.mission-interaction,.mission-interaction form) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .main-content .mission-sources-mobile { grid-row: 1; }
+}
+
+.product-link { text-decoration: none; }
+.navigation-link:hover { background: var(--hc-color-soft-teal); }
+@media (max-width: 30rem) {
+  .main-content { padding: .875rem .75rem; }
+  .app-header { padding: .375rem .625rem; }
+  .header-actions { gap: .625rem; font-size: .875rem; }
+  .header-actions button { padding-inline: .625rem; }
+  .primary-navigation { padding: .125rem .25rem; background: var(--hc-color-surface); }
+  .primary-navigation ul { justify-content: space-between; gap: 0; }
+  .navigation-link { font-size: clamp(.8125rem, 4vw, .9375rem); padding: .25rem; }
+}

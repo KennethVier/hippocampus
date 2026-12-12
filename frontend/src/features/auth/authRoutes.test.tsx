@@ -170,6 +170,16 @@ describe('authentication routes', () => {
     expect(screen.queryByText(/USER_A_RAW_/)).not.toBeInTheDocument()
   })
 
+  it('drops cached private results when the server session changes accounts', async () => {
+    const client = createAppQueryClient()
+    client.setQueryData(currentSessionQueryKey, { userId: userAId })
+    client.setQueryData(['materials', 'detail', 'first'], { title: 'Private atlas' })
+    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => jsonResponse({ userId: userBId })))
+    renderRoute('/settings', client)
+    await waitFor(() => expect(client.getQueryData(currentSessionQueryKey)).toEqual({ userId: userBId }))
+    expect(client.getQueryData(['materials', 'detail', 'first'])).toBeUndefined()
+  })
+
   it('clears private state once on authoritative expiry and preserves the safe return path', async () => {
     const client = createAppQueryClient()
     const privateKey = ['materials', 'USER_A'] as const

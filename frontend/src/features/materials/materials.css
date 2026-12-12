@@ -21,3 +21,24 @@
 .material-accepted { padding: var(--hc-space-4); background: var(--hc-color-soft-teal); border-left: 2px solid var(--hc-color-primary); }
 .materials-pagination { justify-content: center; }
 @media (max-width: 48rem) { .materials-header { align-items: flex-start; flex-direction: column; } .material-metadata, .material-detail-metadata { grid-template-columns: 1fr; } .material-metadata dd, .material-detail-metadata dd { margin-bottom: var(--hc-space-2); } .materials-actions > * { flex: 1 1 auto; } }
+
+.source-browser ul { list-style: none; padding: 0; }
+.source-browser li {
+  display: flex;
+  gap: var(--hc-space-3);
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid var(--hc-color-border-subtle);
+  padding-block: var(--hc-space-2);
+}
+.source-browser button[aria-expanded] {
+  text-align: start;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  color: var(--hc-color-primary);
+  cursor: pointer;
+}
+.source-browser button[aria-expanded]::before { content: ''; display: inline-block; border: .35rem solid transparent; border-left-color: currentColor; }
+.source-browser button[aria-expanded=true]::before { transform: rotate(90deg); }
+.source-browser a { display: inline-block; padding-block: .5rem; }

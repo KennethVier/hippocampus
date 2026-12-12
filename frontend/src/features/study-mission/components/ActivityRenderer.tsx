@@ -7,20 +7,23 @@ import type {
 } from '../api/studyMissionContracts'
 import { useParams } from 'react-router'
 import { resolveApiUrl } from '../../../api/apiConfig'
-import { MedicalImageViewer } from './MedicalImageViewer'
+import { lazy, Suspense } from 'react'
 import type { ReactNode } from 'react'
+
+const MedicalImageViewer = lazy(() => import('./MedicalImageViewer').then(module => ({ default: module.MedicalImageViewer })))
 
 export interface ActivityRendererProps {
   activity: StudyMissionActivity
+  interactive?: boolean
 }
 
-export function ActivityRenderer({ activity }: ActivityRendererProps) {
+export function ActivityRenderer({ activity, interactive = false }: ActivityRendererProps) {
   const { missionId } = useParams()
   switch (activity.type) {
     case 'EXPLANATION':
       return <ActivityShell activity={activity}><ExplanationPresentation activity={activity} /></ActivityShell>
     case 'RETRIEVAL':
-      return <ActivityShell activity={activity}><RetrievalPresentation activity={activity} /></ActivityShell>
+      return <ActivityShell activity={activity}><RetrievalPresentation activity={activity} interactive={interactive} /></ActivityShell>
     case 'CONNECTION':
       return <ActivityShell activity={activity}><ConnectionPresentation activity={activity} /></ActivityShell>
     case 'APPLICATION':
@@ -35,7 +38,7 @@ export function ActivityRenderer({ activity }: ActivityRendererProps) {
         const url = resolveApiUrl(`/api/study-missions/${missionId}/activities/${activity.id}/figures/${source.sourceReferenceId}`)
         return <ActivityShell activity={activity}>
           <p className="mission-question">{figure.question}</p>
-          <MedicalImageViewer key={url} imageUrl={url} source={source.materialTitle} page={source.pageNumber} caption={figure.caption} />
+          <Suspense fallback={<p role="status">Loading figure…</p>}><MedicalImageViewer key={url} imageUrl={url} source={source.materialTitle} page={source.pageNumber} caption={activity.status === "COMPLETED" ? figure.caption : null} /></Suspense>
           {figure.limitations.length > 0 && <ContentList heading="Keep in mind" items={figure.limitations} />}
         </ActivityShell>
       }
@@ -52,11 +55,11 @@ export function ActivityRenderer({ activity }: ActivityRendererProps) {
 
 function ActivityShell({ activity, children }: { activity: StudyMissionActivity; children: ReactNode }) {
   return (
-    <article aria-labelledby={`activity-${activity.id}`} className="mission-activity">
+    <article aria-labelledby={`activity-${activity.id}`} className="mission-activity" data-activity={activity.type}>
       <header className="mission-activity-heading">
         <div>
-          <p className="mission-eyebrow">Current learning activity</p>
-          <h2 id={`activity-${activity.id}`}>{activityTitle(activity.type)}</h2>
+          <p className="mission-eyebrow sr-only">Current learning activity</p>
+          <h2 tabIndex={-1} aria-live="polite" id={`activity-${activity.id}`}>{activityTitle(activity.type)}</h2>
         </div>
         {activity.classification === 'SUPPLEMENTAL_GENERATED' ? (
           <span className="mission-context-label">Additional medical context</span>
@@ -70,13 +73,16 @@ function ActivityShell({ activity, children }: { activity: StudyMissionActivity;
 function ExplanationPresentation({ activity }: { activity: ExplanationActivity }) {
   if (activity.content === null) return <NeutralActivityState>Content is not available for this activity yet.</NeutralActivityState>
   const { concept, explanation, keyPoints, limitations } = activity.content
-  return <div className="mission-reading"><p className="mission-concept">{concept}</p><p className="mission-explanation">{explanation}</p><ContentList heading="Key points" items={keyPoints} />{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
+  return <div className="mission-reading"><p className="mission-concept">{concept}</p><p className="mission-explanation">{explanation}</p>{keyPoints.length > 0 && <details className="mission-points" open>
+    <summary>Key points</summary>
+    <ul>{keyPoints.map((point, index) => <li key={index}>{point}</li>)}</ul>
+  </details>}{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
 }
 
-function RetrievalPresentation({ activity }: { activity: RetrievalActivity }) {
+function RetrievalPresentation({ activity, interactive }: { activity: RetrievalActivity; interactive: boolean }) {
   if (activity.content === null) return <NeutralActivityState>Content is not available for this activity yet.</NeutralActivityState>
   const { concept, question, options, limitations } = activity.content
-  return <div><p className="mission-concept">{concept}</p><p className="mission-question">{question}</p><ol className="mission-options" aria-label="Answer options">{options.map((option) => <li key={option.id}>{option.text}</li>)}</ol>{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
+  return <div><p className="mission-concept">{concept}</p><p className="mission-question">{question}</p>{!interactive && options.length > 0 && <ol className="mission-options" aria-label="Answer options">{options.map((option) => <li key={option.id}>{option.text}</li>)}</ol>}{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
 }
 
 function ConnectionPresentation({ activity }: { activity: ConnectionActivity }) {
@@ -88,7 +94,7 @@ function ConnectionPresentation({ activity }: { activity: ConnectionActivity }) 
 function ApplicationPresentation({ activity }: { activity: ApplicationActivity }) {
   if (activity.content === null) return <NeutralActivityState>Content is not available for this activity yet.</NeutralActivityState>
   const { scenario, question, targetConcept, limitations } = activity.content
-  return <div><p className="mission-concept">Apply: {targetConcept}</p><section className="mission-scenario" aria-labelledby={`scenario-${activity.id}`}><h3 id={`scenario-${activity.id}`}>Scenario</h3><p>{scenario}</p></section><p className="mission-question">{question}</p>{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
+  return <div><p className="mission-concept">Apply: {targetConcept}</p><section className="mission-scenario" aria-labelledby={`scenario-${activity.id}`}><h3 id={`scenario-${activity.id}`}>Scenario</h3><p>{scenario}</p></section><h3 className="case-task">Your task</h3><p className="mission-question">{question}</p>{limitations.length > 0 ? <ContentList heading="Keep in mind" items={limitations} /> : null}</div>
 }
 
 function ContentList({ heading, items }: { heading: string; items: string[] }) {

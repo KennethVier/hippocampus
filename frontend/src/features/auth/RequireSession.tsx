@@ -26,14 +26,14 @@ export function RequireSession() {
   }
 
   if (session.isPending) return <SessionStatus message="Checking your session…" />
-  if (session.isError) {
+  if (session.isError && !session.data) {
     return (
       <SessionStatus message="We couldn't check your session.">
         <Button onClick={() => void session.refetch()}>Try again</Button>
       </SessionStatus>
     )
   }
-  return <Outlet />
+  return <Outlet key={session.data?.userId} />
 }
 
 function ExpiredSessionTransition({ returnState }: { readonly returnState: ExpiredReturnState }) {

@@ -680,3 +680,15 @@ jobs:
               ):
                   raise SystemExit(f"{suite} did not pass every required test")
           PYTHON
+
+      - name: Phase 10 authenticated desktop and mobile UX gate
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -Dsurefire.failIfNoSpecifiedTests=true -Dtest=Phase10BrowserGate test
+          python3 - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          suite = ET.parse("target/surefire-reports/TEST-com.hippocampus.learning.api.Phase10BrowserGate.xml").getroot()
+          if int(suite.attrib['tests']) != 2 or any(int(suite.attrib[k]) for k in ('errors','failures','skipped')):
+              raise SystemExit("Both Phase 10 journeys must complete")
+          PYTHON

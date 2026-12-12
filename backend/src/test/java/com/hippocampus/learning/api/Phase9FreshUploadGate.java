@@ -1,6 +1,12 @@
 package com.hippocampus.learning.api;
 
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.UUID;
+import static com.hippocampus.testing.security.OwnershipAssertions.notFoundWithoutForeignData;
+import static com.hippocampus.testing.security.OwnershipTestRequests.authenticatedAs;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -36,6 +42,20 @@ class Phase9FreshUploadGate extends PostgresIntegrationTestSupport {
                     .as("Production indexing and activation made the uploaded atlas eligible for Study Missions after %s", stages).isTrue();
             assertThat(s.jdbc().sql("SELECT count(*) FROM current_figure_approvals WHERE material_id=?")
                     .param(material).query(Integer.class).single()).isZero();
+            UUID version = s.jdbc().sql("SELECT active_version_id FROM materials WHERE id=?")
+                    .param(material).query(UUID.class).single();
+            String path = "/api/materials/" + material + "/versions/";
+            s.mvc().perform(get(path + version).with(authenticatedAs(s.scope().user())))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.figures").value(false))
+                    .andExpect(jsonPath("$.storageKey").doesNotExist());
+            s.mvc().perform(get(path + version + "/original").with(authenticatedAs(s.scope().user())))
+                    .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "private, no-store"))
+                    .andExpect(content().contentType("application/pdf"))
+                    .andExpect(content().bytes(Files.readAllBytes(Phase9Scenario.ATLAS.resolve("source-atlas.pdf"))));
+            s.mvc().perform(get(path + version + "/original").with(authenticatedAs(s.other())))
+                    .andExpect(notFoundWithoutForeignData("%PDF", "source-atlas.pdf"));
+            s.mvc().perform(get(path + UUID.randomUUID() + "/original").with(authenticatedAs(s.scope().user())))
+                    .andExpect(notFoundWithoutForeignData("%PDF", "source-atlas.pdf"));
             s.operator().approve(s.review(material, 1, Phase9FixtureConfiguration.TARGET));
             Phase9VisualBrowserGate.runBrowser(s, material);
             s.assertEvidence();

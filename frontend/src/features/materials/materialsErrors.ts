@@ -1,3 +1,4 @@
+import { studentMessage } from "../../api/studentMessage"
 import { ApiError } from '../../api/apiClient'
 
 export function uploadErrorMessage(error: unknown): string {
@@ -9,10 +10,10 @@ export function uploadErrorMessage(error: unknown): string {
     case 'UPLOAD_TYPE_UNSUPPORTED': return 'Choose a PDF, JPEG, PNG, or plain-text file.'
     case 'NETWORK_ERROR': return 'The server could not be reached. Check your connection and try again.'
     case 'INVALID_RESPONSE': return 'The server returned an unexpected response. Try again.'
-    default: return 'The upload could not be completed. Try again.'
+    default: return studentMessage(error, "The upload could not be completed. Try again.")
   }
 }
 export function deleteErrorMessage(error: unknown): string {
   return error instanceof ApiError && error.code === 'MATERIAL_NOT_FOUND'
-    ? 'This material is no longer available.' : 'The material could not be deleted. Try again.'
+    ? 'This material is no longer available.' : studentMessage(error, "The material could not be deleted. Try again.")
 }

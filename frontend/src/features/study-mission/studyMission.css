@@ -54,15 +54,15 @@
 .mission-connection .mission-relationship-type { margin-top: var(--hc-space-2); color: var(--hc-color-text-secondary); font-size: var(--hc-font-size-label-md); font-weight: 500; }
 .mission-scenario { padding: var(--hc-space-4); background: var(--hc-color-surface-secondary); border-left: 2px solid var(--hc-color-primary); }
 .mission-neutral-state, .mission-muted { color: var(--hc-color-text-secondary); }
-.mission-interaction { display: grid; gap: var(--hc-space-5); padding: var(--hc-space-6); background: var(--hc-color-surface); border: var(--hc-border-width) solid var(--hc-color-border-subtle); border-radius: var(--hc-radius-lg); }
+.mission-interaction { display: grid; gap: var(--hc-space-4); padding: var(--hc-space-6); background: var(--hc-color-surface); border: var(--hc-border-width) solid var(--hc-color-border-subtle); border-radius: var(--hc-radius-lg); }
 .mission-interaction h2, .mission-interaction h3, .mission-interaction p { margin-top: 0; }
-.mission-interaction form { display: grid; gap: var(--hc-space-5); }
+.mission-interaction form { display: grid; gap: var(--hc-space-4); }
 .mission-interaction fieldset { padding: 0; border: 0; }
 .mission-interaction legend { margin-bottom: var(--hc-space-3); font-weight: 600; }
 .mission-choice-list { display: grid; gap: var(--hc-space-3); }
 .mission-choice-list label { display: flex; align-items: start; gap: var(--hc-space-3); padding: var(--hc-space-3) var(--hc-space-4); background: var(--hc-color-surface-secondary); border: var(--hc-border-width) solid var(--hc-color-border-subtle); border-radius: var(--hc-radius); cursor: pointer; }
 .mission-choice-list input { margin-top: .2rem; }
-.mission-feedback { padding: var(--hc-space-5); background: var(--hc-color-soft-teal); border-radius: var(--hc-radius); }
+.mission-feedback { padding: var(--hc-space-4); background: var(--hc-color-soft-teal); border-radius: var(--hc-radius); }
 .mission-feedback-outcome { color: var(--hc-color-primary-strong); font-weight: 700; }
 .mission-action-error { color: var(--hc-color-danger, #a12622); }
 .mission-conflict, .mission-refetch-error { display: flex; align-items: center; justify-content: space-between; gap: var(--hc-space-4); padding: var(--hc-space-4); border-radius: var(--hc-radius); }
@@ -92,4 +92,107 @@
   .mission-activity-heading { align-items: start; flex-direction: column; }
   .mission-sources-desktop { display: none; }
   .mission-sources-mobile { display: block; }
+}
+
+/* Keep the prompt and its response on one reading surface. */
+.study-mission-page { gap: 1.25rem; padding-top: 0; }
+.mission-header { padding-bottom: 1rem; align-items: center; }
+.mission-main-column { gap: 0; }
+.mission-activity {
+  --accent: var(--hc-color-primary);
+  --wash: var(--hc-color-soft-teal);
+  padding: 1.5rem 1.75rem 1rem;
+  border-radius: var(--hc-radius-xl) var(--hc-radius-xl) 0 0;
+  border-bottom: 0;
+}
+.mission-activity:is([data-activity="RETRIEVAL"],[data-activity="VISUAL"]) {
+  --accent: var(--hc-color-secondary);
+  --wash: var(--hc-color-soft-indigo);
+}
+.mission-activity:is([data-activity="APPLICATION"],[data-activity="REFLECTION"]) {
+  --accent: var(--hc-color-tertiary);
+  --wash: color-mix(in srgb, var(--hc-color-soft-violet) 40%, white);
+}
+.mission-activity-heading { margin-bottom: 1rem; }
+.mission-activity h2 {
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: var(--hc-radius-full);
+  font-size: .9375rem;
+  padding: .25rem .875rem;
+  scroll-margin-top: 2rem;
+}
+.mission-activity :is(.mission-question,.mission-concept) { margin: .5rem 0; }
+.mission-reading .mission-concept { font-size: 1.625rem; line-height: 1.25; font-weight: 700; }
+.mission-reading .mission-explanation { margin-block: .75rem 1rem; }
+.mission-points, .mission-scenario, [data-activity="REFLECTION"] .mission-neutral-state {
+  background: var(--wash);
+  border: 0;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--hc-radius-md);
+  padding: .875rem 1rem;
+  color: var(--hc-color-text);
+}
+.mission-points { padding-block: 0; }
+.mission-points summary { padding-block: .75rem; font-weight: 700; color: var(--accent); cursor: pointer; }
+.mission-points ul { margin: 0; padding: 0 0 1rem 1.25rem; }
+.mission-points li + li { margin-top: .375rem; }
+.mission-points li::marker { color: var(--accent); }
+.mission-scenario :is(h3,p) { margin: 0; }
+.mission-scenario h3, .case-task { color: var(--accent); font-size: 1rem; margin-bottom: .25rem; }
+.mission-scenario p { font-size: 1.125rem; line-height: 1.65; }
+.mission-interaction {
+  border-radius: 0 0 var(--hc-radius-xl) var(--hc-radius-xl);
+  border-top: 0;
+  padding: 0 1.75rem 1.5rem;
+}
+.mission-interaction fieldset { margin: 0; }
+.mission-choice-list { gap: .5rem; }
+.mission-choice-list label { align-items: center; border-radius: var(--hc-radius-lg); background: var(--hc-color-background); }
+.mission-choice-list input { margin: 0; accent-color: var(--hc-color-secondary); width: 1.125rem; height: 1.125rem; flex-shrink: 0; }
+.mission-choice-list label:hover { border-color: var(--hc-color-secondary); }
+.mission-choice-list label:has(:checked) {
+  border-color: var(--hc-color-secondary);
+  background: var(--hc-color-soft-indigo);
+  box-shadow: inset 3px 0 var(--hc-color-secondary);
+}
+.mission-choice-list label:focus-within { outline: 2px solid var(--hc-focus-color); outline-offset: 2px; }
+.mission-feedback { border-inline-start: 4px solid var(--hc-color-primary); border-radius: var(--hc-radius-lg); }
+.mission-feedback-outcome { font-size: 1.375rem; margin-bottom: .375rem; }
+.mission-feedback[data-outcome="INCORRECT"] { background: var(--hc-color-soft-indigo); border-color: var(--hc-color-tertiary); }
+[data-outcome="INCORRECT"] .mission-feedback-outcome { color: var(--hc-color-tertiary); }
+.feedback-detail h3 { font-size: 1rem; margin: .5rem 0 0; }
+.feedback-detail ul { margin: 0; padding-inline-start: 1.25rem; }
+.mission-sources { border-left-width: 3px; padding: 1rem; }
+.mission-sources-heading { gap: .25rem; }
+@media (max-width: 48rem) {
+  .study-mission-page, .mission-learning-layout { gap: .625rem; }
+  .mission-header { gap: .375rem; padding-bottom: .5rem; align-items: stretch; }
+  .mission-header h1 { font-size: 1.375rem; line-height: 1.25; }
+  .mission-header .mission-eyebrow { display: none; }
+  .mission-header-actions { gap: .5rem; justify-content: space-between; align-items: center; }
+  .mission-context { gap: .625rem; }
+  .mission-timer, .mission-context div { gap: 0; }
+  .mission-context dd, .mission-timer strong { font-size: .875rem; }
+  .mission-header-actions .ui-button { padding-inline: .625rem; }
+  .mission-activity { padding: 1rem 1rem .5rem; }
+  .mission-activity-heading { gap: .5rem; margin-bottom: .625rem; }
+  .mission-activity .mission-question { font-size: 1.1875rem; line-height: 1.35; }
+  .mission-interaction { padding: 0 1rem 1rem; }
+  .mission-interaction legend { margin-bottom: .5rem; }
+  .mission-choice-list label { padding: .5rem .75rem; }
+  .mission-sources-mobile > button { width: 100%; }
+  .ui-dialog-drawer .mission-source-list { margin-top: 0; }
+  .mission-source a { display: block; padding-block: .625rem; }
+}
+@media (min-width: 20rem) and (max-width: 48rem) {
+  .study-mission-page { position: relative; }
+  .study-mission-page:has(.mission-sources-mobile) .mission-header h1 {
+    display: flex;
+    align-items: center;
+    min-height: 46px;
+    padding-inline-end: 8rem;
+  }
+  .mission-sources-mobile { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: 7.5rem; }
+  .mission-sources-mobile > button { padding-inline: .5rem; }
 }

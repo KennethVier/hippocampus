@@ -20,6 +20,10 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
 
     @Test
     void browserCorrectsAnApplicationMissAndIsolatesTheNextSignedInStudent() throws Exception {
+        runBrowser(0);
+    }
+
+    static void runBrowser(int phase10Width) throws Exception {
         resetPostgresSchema();
         try (var context = startApplicationWithFlywayAndArguments(new Class<?>[]{ReviewTestConfiguration.class},
                 "--hippocampus.learning.deterministic-pilot=true", "--server.address=127.0.0.1",
@@ -29,12 +33,13 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
             String otherPassword = UUID.randomUUID().toString();
             addCredential(scenario, scenario.scope().user(), studentPassword);
             addCredential(scenario, scenario.other(), otherPassword);
-            context.getBean(ReviewTestGeneration.class).failNextPreparation();
+            if (phase10Width == 0) context.getBean(ReviewTestGeneration.class).failNextPreparation();
+            else Phase10BrowserGate.prepare(scenario);
             int port = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
 
-            Path browserOutput = Path.of("target", "phase8-playwright.log").toAbsolutePath();
+            Path browserOutput = Path.of("target", phase10Width == 0 ? "phase8-playwright.log" : "phase10-" + phase10Width + ".log").toAbsolutePath();
             var playwright = new ProcessBuilder("node", "node_modules/@playwright/test/cli.js", "test",
-                    "--config=playwright.phase8.config.ts")
+                    phase10Width == 0 ? "--config=playwright.phase8.config.ts" : "--config=playwright.phase10.config.ts")
                     .directory(Path.of("..", "frontend").toAbsolutePath().normalize().toFile())
                     .redirectErrorStream(true)
                     .redirectOutput(browserOutput.toFile());
@@ -46,6 +51,7 @@ class Phase8AdaptiveMvpBrowserGate extends PostgresIntegrationTestSupport {
             environment.put("PHASE8_OTHER_PASSWORD", otherPassword);
             environment.put("PHASE8_REVIEW_ID", scenario.reviewId().toString());
 
+            if (phase10Width > 0) environment.put("PHASE10_WIDTH", Integer.toString(phase10Width));
             var browser = playwright.start();
             try {
                 assertThat(browser.waitFor(3, TimeUnit.MINUTES)).as("Playwright browser gate completed").isTrue();

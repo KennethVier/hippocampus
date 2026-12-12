@@ -286,7 +286,7 @@ public class StartStudyMissionUseCase {
         };
     }
 
-    private static ApplicationNotFoundException sourceNotFound() {
+    static ApplicationNotFoundException sourceNotFound() {
         return new ApplicationNotFoundException(
                 SOURCE_NOT_FOUND,
                 "A selected mission source was not found or is not available.");

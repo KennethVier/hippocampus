@@ -322,3 +322,13 @@ dialog.ui-dialog:not([open]) {
     border-radius: var(--hc-radius-lg) var(--hc-radius-lg) 0 0;
   }
 }
+
+.ui-control { border-color: var(--hc-color-outline); }
+.ui-control-error { border-color: var(--hc-color-error); }
+.ui-field, .ui-control, .login-card, .login-form { min-width: 0; }
+.ui-button, .ui-control, .mission-choice-list label { min-height: 44px; }
+dialog { overflow-wrap: anywhere; max-inline-size: calc(100vw - 1rem); max-block-size: 95dvh; }
+dialog :is(input,textarea,select) { min-inline-size: 0; max-inline-size: 100%; }
+@media (max-width: 30rem) {
+  main.login-page { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
+}

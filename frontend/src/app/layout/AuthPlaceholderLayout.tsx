@@ -1,3 +1,5 @@
+import { useEffect } from "react"
+import { useLocation } from "react-router"
 import { Link, NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
@@ -18,8 +20,11 @@ const primaryNavigation = [
 
 export function AuthPlaceholderLayout() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => { document.getElementById("main-content")?.focus() }, [pathname])
   const queryClient = useQueryClient()
   const logoutMutation = useMutation({
+    mutationKey: ["auth", "logout"],
     mutationFn: logout,
     onSuccess: async () => {
       await clearPrivateClientState(queryClient)

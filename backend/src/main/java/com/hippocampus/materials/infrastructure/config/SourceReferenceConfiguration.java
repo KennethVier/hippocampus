@@ -1,4 +1,7 @@
 package com.hippocampus.materials.infrastructure.config;
+import com.hippocampus.materials.api.SourceBrowserController;
+import com.hippocampus.materials.application.BrowseSources;
+import com.hippocampus.materials.infrastructure.persistence.JdbcSourceBrowser;
 
 import com.hippocampus.learning.port.MissionFigureRepository;
 import com.hippocampus.materials.infrastructure.persistence.JdbcMissionFigureRepository;
@@ -23,6 +26,19 @@ import com.hippocampus.materials.port.SourceReferenceRepository;
         afterName = "com.hippocampus.materials.infrastructure.config.MaterialManagementPersistenceConfiguration")
 @ConditionalOnBean({JdbcClient.class, CurrentUser.class})
 public class SourceReferenceConfiguration {
+    @Bean
+    BrowseSources browseSources(CurrentUser user, JdbcClient jdbc, java.util.Optional<BinaryObjectStore> store,
+            SourceReferenceRepository references,
+            java.util.Optional<com.hippocampus.learning.application.GetStudyMissionUseCase> missions) {
+        return new BrowseSources(user, new JdbcSourceBrowser(jdbc), store, references, missions);
+    }
+
+    @Bean
+    @ConditionalOnBean(BrowseSources.class)
+    SourceBrowserController sourceBrowserEndpoint(BrowseSources sources) {
+        return new SourceBrowserController(sources);
+    }
+
     @Bean
     SourceReferenceRepository sourceReferenceRepository(JdbcClient jdbc) {
         return new JdbcSourceReferenceRepository(jdbc);
