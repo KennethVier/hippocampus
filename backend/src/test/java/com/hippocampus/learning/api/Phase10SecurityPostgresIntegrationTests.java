@@ -153,7 +153,7 @@ class Phase10SecurityPostgresIntegrationTests extends PostgresIntegrationTestSup
     private static void assertRecorded(Phase9Scenario s, UUID mission, String option, String result) throws Exception {
         String counts = "SELECT (SELECT count(*) FROM student_attempts) AS attempts, (SELECT count(*) FROM evidence_events) AS events, "
                 + "(SELECT count(*) FROM generated_artifacts) AS artifacts";
-        var before = s.jdbc().sql(counts).singleRow();
+        var before = s.jdbc().sql(counts).query().singleRow();
         var calls = s.context().getBean(Phase9FixtureConfiguration.FixtureProvider.class).executions;
         int beforeCalls = calls.get();
         for (int i = 0; i < 2; i++) {
@@ -162,7 +162,7 @@ class Phase10SecurityPostgresIntegrationTests extends PostgresIntegrationTestSup
             assertThat(recorded.path("outcome").stringValue()).isEqualTo(result);
             assertThat(recorded.path("feedback").stringValue()).isNotBlank();
         }
-        assertThat(s.jdbc().sql(counts).singleRow()).isEqualTo(before);
+        assertThat(s.jdbc().sql(counts).query().singleRow()).isEqualTo(before);
         assertThat(calls.get()).isEqualTo(beforeCalls);
     }
 }
