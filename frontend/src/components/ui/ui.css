@@ -322,3 +322,27 @@ dialog.ui-dialog:not([open]) {
     border-radius: var(--hc-radius-lg) var(--hc-radius-lg) 0 0;
   }
 }
+
+.ui-control { border-color: var(--hc-color-outline); }
+.ui-control-error { border-color: var(--hc-color-error); }
+.ui-field, .ui-control, .login-card, .login-form { min-width: 0; }
+.ui-button, .ui-control, .mission-choice-list label { min-height: 44px; }
+dialog { overflow-wrap: anywhere; max-inline-size: calc(100vw - 1rem); max-block-size: 95dvh; }
+dialog :is(input,textarea,select) { min-inline-size: 0; max-inline-size: 100%; }
+@media (max-width: 30rem) {
+  main.login-page { grid-template-columns: minmax(0, 1fr); padding: 1.25rem; }
+}
+
+.ui-button { font-weight: 800; border-radius: var(--hc-radius-full); gap: .625rem; padding: .75rem 1.125rem; }
+.ui-button-primary { font-size: 1rem; min-height: 3.125rem; padding-inline: 1.375rem; }
+.ui-button-primary:enabled:hover { box-shadow: 0 4px #91ac50; }
+.ui-button-secondary { background: var(--hc-color-surface-secondary); }
+.ui-button-tertiary { color: var(--hc-color-text); border-color: var(--hc-color-outline); }
+.ui-card, .ui-state, .ui-dialog-panel { border-radius: var(--hc-radius-xl); }
+.ui-dialog::backdrop { background: #09071dcc; backdrop-filter: blur(5px); }
+.ui-state { background: linear-gradient(115deg,var(--hc-color-surface),var(--hc-color-soft-indigo)); }
+.ui-error-state { border: 1px solid var(--hc-color-error); background: var(--hc-color-error-container); }
+.ui-error-state .ui-state-description { color: var(--hc-color-on-error-container); }
+.ui-control { background: var(--hc-color-background); border-radius: .875rem; }
+.ui-control::placeholder { color: var(--hc-color-text-secondary); }
+.ui-skeleton { background: linear-gradient(105deg,var(--hc-color-surface),var(--hc-color-surface-secondary)); }

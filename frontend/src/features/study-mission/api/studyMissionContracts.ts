@@ -16,6 +16,10 @@ const activityBaseSchema = z.strictObject({
   difficulty: nonEmpty.nullable(),
   classification: nonEmpty.nullable(),
   sources: z.array(missionSourceSchema),
+  recordedAnswer: z.strictObject({
+    optionId: nonEmpty, outcome: z.enum(['CORRECT', 'INCORRECT']), feedback: nonEmpty,
+    correctConcepts: z.array(z.string()), missingConcepts: z.array(z.string()),
+  }).optional(),
 })
 
 const limitationsSchema = z.array(nonEmpty)

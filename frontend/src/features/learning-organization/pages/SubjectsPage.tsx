@@ -1,3 +1,4 @@
+import { studentMessage } from '../../../api/studentMessage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -58,8 +59,8 @@ export function SubjectsPage() {
         <Button onClick={openCreate}>Create Subject</Button>
       </div>
       {subjects.isPending ? <div className="organization-grid" aria-label="Loading Subjects"><Skeleton label="Loading Subjects" /><Skeleton /><Skeleton /></div> : null}
-      {subjects.isError ? <ErrorState title="Subjects could not be loaded" description="Try again when you are ready." action={<Button onClick={() => void subjects.refetch()}>Try again</Button>} /> : null}
-      {subjects.data?.items.length === 0 ? <EmptyState title="No Subjects yet" description="Create a Subject to begin organizing what you are studying." action={<Button onClick={openCreate}>Create Subject</Button>} /> : null}
+      {subjects.isError ? <ErrorState title="Subjects could not be loaded" description={studentMessage(subjects.error, 'Try again when you are ready.')} action={<Button onClick={() => void subjects.refetch()}>Try again</Button>} /> : null}
+      {!subjects.isError && subjects.data?.items.length === 0 ? <EmptyState title="No Subjects yet" description="Create a Subject to begin organizing what you are studying." action={<Button onClick={openCreate}>Create Subject</Button>} /> : null}
       {subjects.data?.items.length ? <div className="organization-grid">{subjects.data.items.map((subject) => <OrganizationCard key={subject.id} kind="Subject" name={subject.name} description={subject.description} detailPath={`/subjects/${subject.id}`} onEdit={() => openEdit(subject)} onArchive={() => { archiveMutation.reset(); setArchiveTarget(subject) }} />)}</div> : null}
       {subjects.data ? <OrganizationPagination page={page} totalPages={subjects.data.totalPages} onPage={setPage} /> : null}
       <Dialog open={formMode !== null} onClose={() => setFormMode(null)} title={formMode === 'create' ? 'Create Subject' : 'Edit Subject'}>

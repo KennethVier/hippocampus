@@ -1,0 +1,14 @@
+<svg aria-hidden="true" class="art" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+<g fill="none" stroke="#2a1b48" opacity=".36">
+<circle cx="150" cy="150" r="127"/>
+<circle cx="150" cy="150" r="113" stroke-dasharray="2 6" stroke-width="6"/>
+<ellipse cx="150" cy="150" rx="190" ry="77" transform="rotate(-30 150 150)"/>
+<ellipse cx="150" cy="150" rx="180" ry="97" transform="rotate(39 150 150)"/>
+</g>
+<path fill="#2a1b48" transform="translate(21 72) scale(1.3)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<path fill="#2a1b48" transform="translate(260 226) scale(1.2)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<path fill="#2a1b48" transform="translate(256 33) scale(0.66)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<path fill="#2a1b48" transform="translate(36 214) scale(0.7)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<circle cx="303" cy="55" r="5" fill="#2a1b48"/>
+<circle cx="56" cy="261" r="6" fill="#2a1b48"/>
+</svg>

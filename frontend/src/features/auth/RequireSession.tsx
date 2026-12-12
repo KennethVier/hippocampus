@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 
+import { ApiError } from '../../api/apiClient'
 import { Button } from '../../components/ui'
 import { clearPrivateClientState } from './clearPrivateClientState'
 import { currentSessionQueryOptions, isAuthenticationRequired } from './currentSessionQuery'
@@ -26,14 +27,15 @@ export function RequireSession() {
   }
 
   if (session.isPending) return <SessionStatus message="Checking your session…" />
-  if (session.isError) {
+  if (session.isError && !session.data) {
     return (
-      <SessionStatus message="We couldn't check your session.">
+      <SessionStatus message={session.error instanceof ApiError && session.error.code === 'SESSION_TIMEOUT'
+        ? 'The session check timed out. Try again to reconnect.' : "We couldn't check your session."}>
         <Button onClick={() => void session.refetch()}>Try again</Button>
       </SessionStatus>
     )
   }
-  return <Outlet />
+  return <Outlet key={session.data?.userId} />
 }
 
 function ExpiredSessionTransition({ returnState }: { readonly returnState: ExpiredReturnState }) {

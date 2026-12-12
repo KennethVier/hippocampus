@@ -1,4 +1,9 @@
 package com.hippocampus.learning.infrastructure.config;
+import com.hippocampus.learning.api.StudentWorkspaceController;
+import com.hippocampus.learning.application.ReadStudentWorkspace;
+import com.hippocampus.learning.infrastructure.persistence.JdbcStudentWorkspace;
+import com.hippocampus.identity.port.CurrentUser;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.hippocampus.learning.api.StudyMissionStartController;
 import com.hippocampus.learning.application.MaterializeLearningActivityUseCase;
@@ -24,6 +29,17 @@ import com.hippocampus.learning.application.StartReviewUseCase;
 @AutoConfiguration(after = StudyMissionApplicationConfiguration.class)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class StudyMissionWebConfiguration {
+    @Bean
+    @ConditionalOnBean({StartStudyMissionUseCase.class, JdbcClient.class})
+    ReadStudentWorkspace studentWorkspace(CurrentUser user, JdbcClient jdbc, StartStudyMissionUseCase start) {
+        return new ReadStudentWorkspace(user, new JdbcStudentWorkspace(jdbc), start);
+    }
+
+    @Bean
+    @ConditionalOnBean(ReadStudentWorkspace.class)
+    StudentWorkspaceController workspaceEndpoint(ReadStudentWorkspace workspace) {
+        return new StudentWorkspaceController(workspace);
+    }
 
     @Bean
     @ConditionalOnBean(MaterializeLearningActivityUseCase.class)

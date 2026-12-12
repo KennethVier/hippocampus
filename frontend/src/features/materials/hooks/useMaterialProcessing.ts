@@ -31,9 +31,10 @@ export function useMaterialProcessing(materialId: string | null) {
   })
 }
 
-export function useMaterialStructure(materialId: string | null, enabled: boolean) {
+export function useMaterialStructure(materialId: string | null, enabled: boolean, versionId?: string | null) {
   return useQuery({
-    queryKey: materialKeys.structure(materialId ?? 'invalid'),
+    queryKey: [...materialKeys.structure(materialId ?? 'invalid'), versionId],
+    gcTime: 0,
     queryFn: ({ signal }) => {
       if (!materialId || materialId === 'invalid') throw new Error('Missing material id')
       return getMaterialStructure(materialId, signal)

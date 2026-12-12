@@ -2,15 +2,8 @@
 
 ## Status
 
-Frozen for Hippocampus v1 implementation.
-
-Visual direction:
-
-**Contemporary Clinical**
-
-Design philosophy:
-
-**Contemporary Academic Minimalism with Clinical Restraint**
+**Interactive Learning Studio** is the product owner’s approved Direction B identity for Phase 10.
+See the [private visual references](https://drive.google.com/drive/folders/1Au7jA4CkX1_Qhx-iFRujbZHZ29yOUpwn).
 
 ## Authority
 
@@ -29,10 +22,7 @@ It governs:
 - visual hierarchy
 - responsive visual behavior
 
-The files under `references/` are visual references that demonstrate
-the intended application character and layout patterns.
-
-They are not pixel-perfect implementation specifications.
+The files under `references/` preserve earlier layout studies. Use Direction B for current styling.
 
 ## Conflict Rule
 

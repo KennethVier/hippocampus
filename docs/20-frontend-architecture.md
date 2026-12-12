@@ -4,7 +4,7 @@ Audience: Frontend, architecture, product, UX, QA, backend, and
 Authors: Project Hippocampus Team
 Created: 2026-08-24
 Document ID: 20
-Last Updated: 2026-10-04
+Last Updated: 2026-12-12
 Owner: Project Hippocampus Team
 Prerequisites:
 - 04 - Product Requirements
@@ -41,7 +41,7 @@ Scope: React application structure, routing, feature/module
   loading/error states, and testing seams.
 Status: Final
 Title: Frontend Architecture
-Version: 1.0.3
+Version: 1.0.4
 ---
 
 # 20 - Frontend Architecture
@@ -269,6 +269,10 @@ Recently Added Materials
 ```
 
 Avoid turning Home into an analytics dashboard full of charts.
+
+Daily Inspiration belongs to the workspace frontend. Render the locally bundled messages independently of Home queries in a named, nonblocking aside. Convert the local year, month and day to a continuous calendar day index and rotate through the collection without resetting in January. Schedule a refresh at the next local midnight and recalculate on focus, visibility changes and page restoration. Clean up on unmount. No personal data, network, persistent storage, analytics or provider access is involved.
+
+The mission page presents one set of interactive options for a choice question. Use native disclosure for supporting explanation points and topic evidence details. Keep limitations visible. Present case and task separately. Move focus to confirmed feedback and the next activity on progression. Respect reduced motion and preserve drafts on viewport changes.
 
 ------------------------------------------------------------------------
 
@@ -2361,6 +2365,9 @@ Documents 13, 18, and 19.
                                                         connections from new
                                                         response-bearing
                                                         connections
+
+  1.0.4             2026-12-12        Phase 10          Document Home messages
+                                                        and interaction refinements
 
   ---------------------------------------------------------------------------
 

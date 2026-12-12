@@ -31,6 +31,17 @@ public class StudyMissionReadController {
                 .contentType(MediaType.parseMediaType(image.mediaType())).body(image.bytes());
     }
 
+    @GetMapping("/api/study-missions/{mission}/activities/{activity}/citations/{reference}")
+    void citation(@PathVariable UUID mission, @PathVariable UUID activity, @PathVariable UUID reference,
+                  jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        var file = query.citation(mission, activity, reference);
+        response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("Content-Security-Policy", "sandbox");
+        response.setHeader("Content-Disposition", "inline");
+        response.setContentType(file.mediaType());
+        file.write().accept(response.getOutputStream());
+    }
+
     @GetMapping("/api/study-missions/{missionId}")
     StudyMissionResponse get(@PathVariable UUID missionId) {
         return StudyMissionResponse.from(query.execute(missionId));

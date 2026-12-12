@@ -20,6 +20,11 @@ describe('ActivityRenderer', () => {
     expect(screen.getByRole('heading', { name: 'Explanation' })).toBeInTheDocument()
     expect(screen.getByText('Resistance to ventricular ejection.')).toBeInTheDocument()
     expect(screen.getByText('Additional medical context')).toBeInTheDocument()
+    const points = screen.getByText('Key points')
+    expect(points.closest('details')).toHaveAttribute('open')
+    fireEvent.click(points)
+    expect(points.closest('details')).not.toHaveAttribute('open')
+    expect(screen.getByText('Clinical context varies')).toBeVisible()
   })
 
   it('renders retrieval options as read-only content without answer or submission data', () => {
@@ -40,6 +45,8 @@ describe('ActivityRenderer', () => {
   it('renders an educational application without hidden answers or reasoning', () => {
     renderActivity({ ...base, type: 'APPLICATION', content: { scenario: 'A learner compares two pressure-volume loops.', question: 'Which change best explains the wider loop?', targetConcept: 'Stroke volume', difficulty: 'INTERMEDIATE', limitations: [] } })
     expect(screen.getByRole('heading', { name: 'Application' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Scenario' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Your task' })).toBeVisible()
     expect(screen.getByText('A learner compares two pressure-volume loops.')).toBeInTheDocument()
     expect(screen.queryByText(/expected answer|required reasoning|feedback points/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()

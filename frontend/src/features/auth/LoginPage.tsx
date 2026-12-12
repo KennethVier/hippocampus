@@ -20,6 +20,7 @@ export function LoginPage() {
   const errorSummaryRef = useRef<HTMLDivElement>(null)
   const destination = safeReturnPath(location.state)
   const loginMutation = useMutation({
+    mutationKey: ["auth", "login"],
     mutationFn: login,
     onSuccess: async () => {
       const confirmed = await queryClient.fetchQuery(currentSessionQueryOptions)

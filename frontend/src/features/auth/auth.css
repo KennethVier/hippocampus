@@ -53,3 +53,14 @@
   background: var(--hc-color-error-container);
   border-radius: var(--hc-radius);
 }
+.login-page, .auth-status { background: var(--hc-studio); }
+.login-card.ui-card { overflow: hidden; padding: 1.75rem; }
+.login-brand {
+  margin: -1.75rem -1.75rem 1.5rem;
+  padding: 2.75rem 1.5rem;
+  background: url('../../assets/studio/heart.svg') 95% center / auto 92% no-repeat, var(--hc-dots), var(--hc-lavender);
+  color: var(--hc-ink);
+  font-weight: 900;
+  font-size: clamp(1.25rem,6vw,1.625rem);
+  letter-spacing: -.04em;
+}

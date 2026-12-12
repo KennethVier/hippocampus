@@ -35,8 +35,11 @@ class Phase9FixtureConfiguration {
     static final String MODEL = "offline-anatomy-v1";
 
     @Bean
-    BinaryObjectStore figureStorage(@Value("${phase9.storage}") Path directory) {
-        return new FileSystemBinaryObjectStore(directory);
+    BinaryObjectStore figureStorage(@Value("${phase9.storage}") Path directory,
+            @Value("${phase10.observe-store:false}") boolean observe) {
+        var store = new FileSystemBinaryObjectStore(directory);
+        return observe ? org.mockito.Mockito.mock(BinaryObjectStore.class,
+                org.mockito.AdditionalAnswers.delegatesTo(store)) : store;
     }
 
     @Bean
@@ -69,6 +72,7 @@ class Phase9FixtureConfiguration {
     FixtureProvider fixtureProvider(ObjectMapper json) { return new FixtureProvider(json); }
 
     static final class FixtureProvider implements AiProviderAdapter {
+        final java.util.concurrent.atomic.AtomicInteger executions = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicReference<Runnable> afterVisual = new java.util.concurrent.atomic.AtomicReference<>();
         private final ObjectMapper json;
         FixtureProvider(ObjectMapper json) { this.json = json; }
@@ -88,6 +92,7 @@ class Phase9FixtureConfiguration {
             throw new AssertionError("This fixture only supports complete structured requests");
         }
         @Override public ProviderExecutionResult execute(ProviderExecutionRequest request) {
+            executions.incrementAndGet();
             if (TransactionSynchronizationManager.isActualTransactionActive()) throw new AssertionError("Provider in transaction");
             var prompt = request.promptContext();
             var chunks = prompt.includedSources().stream().limit(1).map(source -> source.chunkId().toString()).toList();

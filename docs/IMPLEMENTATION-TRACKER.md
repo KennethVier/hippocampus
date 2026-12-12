@@ -2528,24 +2528,34 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 # Phase 10 — Complete Student Learning Experience
 
+The approved [Interactive Learning Studio](design/DESIGN.md) visual update spans the existing Phase 10 flows. The product owner approved the [rendered Direction B implementation](https://drive.google.com/drive/folders/1N9bAONaNmdqfMW26-kO3hjcb_4uQGpvx) at `b1b7d54`. Technical acceptance remains pending.
+
 **Primary goal:** All core capabilities form one accessible, responsive, guided student experience.
 
 **Implementation items:** 10
 
+**Phase Gate State: Not Evaluated**
+
+**Implementation handoff** — IMPLEMENTED — USER VALIDATION REQUIRED. Exact-head GitHub quality checks, [manual accessibility and performance evidence](testing/phase-10-ux-gate.md), external implementation review, independent security review and authorized merge remain pending.
+
+
+**Product owner-approved refinement** — P10-01 includes Daily Inspiration. P10-02 adds evidence disclosure. P10-04 through P10-06 refine recorded outcomes, activity presentation, mobile controls, motion and focus. P10-10 retains the authenticated gate and manual evidence requirements. Synthetic previews do not qualify as gate evidence.
+
+**Future opportunities requiring separate approval** — anatomical hotspots, drag-and-drop assessment, pathway building and concept matching require assessment contract and accessibility review. They are outside this implementation.
 
 ## P10-01 — Complete Home dashboard
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Answer what should I study now.
-- **Build:** Implement continue mission, due reviews, recent topics/materials, quick start with compact hierarchy.
+- **Build:** Implement continue mission, due reviews, recent topics/materials, quick start with compact hierarchy. Include an original local Daily Inspiration message independent of performance and connectivity.
 - **How it works:** Avoid analytics overload.
 - **Dependencies:** P7-P8 APIs
-- **Tests / validation:** E2E empty/active/review states.
+- **Tests / validation:** E2E empty/active/review states. Cover local-date rotation, leap day, year boundaries, remount, midnight, focus and accessible offline presentation.
 - **Expected result:** Home leads student into next useful action.
 - **Definition of Done:** Tests pass.
-- **Authority:** Documents 20
+- **Authority:** Documents 07 and 20
 - **Evidence / link:** _To be recorded during implementation_
 - **Notes / blockers:** _None_
 
@@ -2553,7 +2563,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Unify material/evidence/mission entry.
 - **Build:** Show topic, relevant material sections, recent evidence, review state, Start/Resume Mission.
 - **How it works:** No feature-tool menu.
@@ -2569,7 +2579,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Let student inspect detected structure and source limitations.
 - **Build:** Add hierarchy tree, processing capabilities, page/source opening, topic mapping/selection.
 - **How it works:** Large hierarchy lazy-expands.
@@ -2585,7 +2595,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Close loop without fake mastery.
 - **Build:** Show practiced objectives, broad evidence, weak areas, review expectation and next actions.
 - **How it works:** Completion is not mastery.
@@ -2601,7 +2611,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Ensure med-student usability beyond desktop.
 - **Build:** Reflow nav/source panel, readable widths, touch targets, image viewer and forms at 320px+.
 - **How it works:** No page-level horizontal overflow.
@@ -2617,7 +2627,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Accessibility
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Make core experience keyboard/screen-reader usable.
 - **Build:** Fix focus, labels, contrast, live streaming announcements, dialog/drawer behavior, image controls.
 - **How it works:** Streaming must not announce every token.
@@ -2633,7 +2643,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Handle free backend reality gracefully.
 - **Build:** Detect initial backend delay/network loss; show Connecting; safe GET retries; preserve unsent draft locally where appropriate.
 - **How it works:** Do not auto-retry non-idempotent submissions without protection.
@@ -2649,7 +2659,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Frontend
 - **Priority:** Must
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Finish coherent product behavior.
 - **Build:** Map stable backend error codes to actionable messages for material, AI, retrieval, conflicts, auth.
 - **How it works:** Unknown errors show correlation ID.
@@ -2665,7 +2675,7 @@ Production routing remains disabled. Deployment requires separate authorization,
 
 - **Workstream:** Performance
 - **Priority:** Should
-- **Status:** Not Started
+- **Status:** In Progress
 - **Goal:** Keep core experience responsive.
 - **Build:** Route code-splitting, lazy PDF/image viewer, avoid over-fetching, virtualize large structure trees where needed.
 - **How it works:** Measure realistic devices.
@@ -2680,18 +2690,18 @@ Production routing remains disabled. Deployment requires separate authorization,
 ## P10-10 — Phase 10 complete UX gate
 
 - **Workstream:** Gate
-- **Priority:** 26
-- **Status:** Not Started
-- **Goal:** Prove full user journey feels like one product.
-- **Build:** Login → home → subject/topic → material → mission → review/progress on desktop/mobile.
-- **How it works:** All P10
-- **Dependencies:** Full Playwright journey/accessibility review.
-- **Tests / validation:** Hippocampus feels coherent, not a feature collection.
-- **Expected result:** Gate evidence recorded.
-- **Definition of Done:** Must
-- **Authority:** Documents 
-- **Evidence / link:** _To be recorded during implementation_
-- **Notes / blockers:** _None_
+- **Priority:** Must
+- **Status:** In Progress
+- **Goal:** Prove that the full journey works as one coherent learning application.
+- **Build:** Login → Home → Subject → Topic → Material → Study Mission → activities → feedback → completion → Progress → Review.
+- **How it works:** Exercise authenticated desktop and mobile journeys with deterministic fixtures and inspect the recorded evidence.
+- **Dependencies:** P10-01 through P10-09.
+- **Tests / validation:** Full Playwright journeys, accessibility review and representative-device performance evidence.
+- **Expected result:** The core student journey meets the exit criteria in Document 26 §19.
+- **Definition of Done:** Gate evidence recorded after independent reviews and authorized merge.
+- **Authority:** Document 26 §19 and Document 25.
+- **Evidence / link:** [PR #250](https://github.com/KennethVier/hippocampus/pull/250). [Quality #719](https://github.com/KennethVier/hippocampus/actions/runs/48968876319) passed on reviewed baseline `2d3d9ec94ff6df4e77007ee3ac974254a7d422e9` only.
+- **Notes / blockers:** Independent implementation review required changes. Remediation requires exact-head CI, independent implementation re-review, independent security review and [manual accessibility and performance evidence](testing/phase-10-ux-gate.md).
 
 # Phase 11 — Security + Reliability Hardening
 

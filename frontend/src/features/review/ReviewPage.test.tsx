@@ -25,7 +25,7 @@ afterEach(() => {
 it('reconciles on entry and after returning from a review mission, preserving queue order and visual restrictions', async () => {
   let started = false
   const fetchMock = mockApi((path) => {
-    if (path === '/api/reviews/refresh') return Response.json(started ? [visual] : [due, visual])
+    if (path === '/api/reviews' || path === '/api/reviews/refresh') return Response.json(started ? [visual] : [due, visual])
     if (path === '/api/reviews/recovery') return Response.json([])
     if (path === '/api/reviews/' + id + '/start') {
       started = true
@@ -70,6 +70,7 @@ it('waits for successful reconciliation before showing the empty queue and allow
   const initial = new Promise<Response>((resolve) => { resolveInitial = resolve })
   let count = 0
   mockApi((path) => {
+    if (path === '/api/reviews') return Response.json(count === 2 ? [] : [due])
     if (path === '/api/reviews/refresh') {
       count += 1
       if (count === 1) return initial
@@ -99,6 +100,7 @@ it('ignores a late reconciliation response from a previous route entry', async (
   const initial = new Promise<Response>((resolve) => { resolveInitial = resolve })
   let count = 0
   const fetchMock = mockApi((path) => {
+    if (path === '/api/reviews') return Response.json(count > 1 ? [due] : [])
     if (path === '/api/reviews/refresh') return ++count === 1 ? initial : Response.json([due])
     if (path === '/api/reviews/recovery') return Response.json([])
   })
@@ -118,7 +120,7 @@ it('ignores a late reconciliation response from a previous route entry', async (
 it('retries failed preparation using the same review ID', async () => {
   let failed = false
   const fetchMock = mockApi((path) => {
-    if (path === '/api/reviews/refresh') return Response.json(failed ? [] : [due])
+    if (path === '/api/reviews' || path === '/api/reviews/refresh') return Response.json(failed ? [] : [due])
     if (path === '/api/reviews/recovery') return Response.json(failed
       ? [{ reviewId: id, missionId, topicName: due.topicName, subtopicName: null, conceptKey: due.conceptKey }]
       : [])
@@ -147,7 +149,7 @@ it('keeps a signed-out student outside the Review route without loading private 
 it('allows the same start request to be retried when a prepared mission response was lost', async () => {
   let prepared = false
   mockApi((path) => {
-    if (path === '/api/reviews/refresh') return Response.json(prepared ? [] : [due])
+    if (path === '/api/reviews' || path === '/api/reviews/refresh') return Response.json(prepared ? [] : [due])
     if (path === '/api/reviews/recovery') return Response.json([])
     if (path === '/api/reviews/' + id + '/start') {
       if (prepared) return Response.json({ missionId })
@@ -180,3 +182,19 @@ function renderRoute() {
   render(<QueryClientProvider client={createAppQueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
   return router
 }
+
+it('uses the canonical GET after reconciliation and hides cached rows if the next check fails', async () => {
+  let commands = 0
+  mockApi(path => {
+    if (path === '/api/reviews/recovery') return Response.json([])
+    if (path === '/api/reviews/refresh') return ++commands === 1 ? Response.json([due]) : new Response(null, { status: 503 })
+    if (path === '/api/reviews') return Response.json([visual])
+  })
+  renderRoute()
+  expect(await screen.findByText('Upper limb')).toBeVisible()
+  expect(screen.queryByText('Cardiac output')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Check for reviews' }))
+  expect(await screen.findByText('Due reviews could not be checked')).toBeVisible()
+  expect(screen.queryByText('Upper limb')).toBeNull()
+  expect(commands).toBe(2)
+})

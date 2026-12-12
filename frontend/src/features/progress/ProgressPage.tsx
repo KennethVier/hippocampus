@@ -1,3 +1,4 @@
+import { studentMessage } from '../../api/studentMessage'
 import { useQuery } from '@tanstack/react-query'
 
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui'
@@ -26,7 +27,7 @@ export function ProgressPage() {
     <section className="progress-page" aria-labelledby="progress-title">
       <header><h1 id="progress-title">Progress</h1><p>See the evidence recorded from your learning activities.</p></header>
       {progress.isPending ? <Skeleton label="Loading progress evidence" /> : null}
-      {progress.isError ? <ErrorState title="Progress could not be loaded" description="Try again to see your learning evidence." action={<Button onClick={() => void progress.refetch()}>Try again</Button>} /> : null}
+      {progress.isError ? <ErrorState title="Progress could not be loaded" description={studentMessage(progress.error, 'Try again to see your learning evidence.')} action={<Button onClick={() => void progress.refetch()}>Try again</Button>} /> : null}
       {!progress.isError && progress.data?.length === 0
         ? <EmptyState title="Insufficient Evidence" description="Evidence will appear here as you complete assessed learning activities." />
         : null}

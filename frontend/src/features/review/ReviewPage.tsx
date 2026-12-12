@@ -1,3 +1,5 @@
+import { StudioArt } from "../../components/ui/StudioArt"
+import { studentMessage } from "../../api/studentMessage"
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
@@ -7,18 +9,10 @@ import { ApiError } from '../../api/apiClient'
 import { Button, EmptyState, ErrorState, Skeleton } from '../../components/ui'
 import { registerPrivateClientCleanup } from '../auth/clearPrivateClientState'
 import { currentSessionQueryKey, isAuthenticationRequired } from '../auth/currentSessionQuery'
-import { listRecoverableReviews, refreshReviews, reviewKeys, startReview } from './reviewApi'
+import { reviewReason, listRecoverableReviews, reviewKeys, startReview } from './reviewApi'
+import { useReviewQueue } from './useReviewQueue'
 import './review.css'
 
-function reviewReason(code: string) {
-  switch (code) {
-    case 'RECENT_INCORRECT': return 'A recent response was incorrect.'
-    case 'WEAK_EVIDENCE': return 'Your learning evidence for this area is weak.'
-    case 'DEVELOPING_EVIDENCE': return 'Your learning evidence for this area is still developing.'
-    case 'SPACED_RETENTION': return 'It is time to check what you remember.'
-    default: return 'The review reason is unavailable.'
-  }
-}
 
 const priorityLabel = { HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' }
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -27,14 +21,7 @@ export function ReviewPage() {
   const client = useQueryClient()
   const navigate = useNavigate()
   const inFlight = useRef<AbortController | null>(null)
-  const due = useQuery({
-    queryKey: reviewKeys.due,
-    queryFn: ({ signal }) => refreshReviews(signal),
-    refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    networkMode: 'always',
-  })
+  const { queue, checking, check, error: queueError } = useReviewQueue(true)
   const recovery = useQuery({ queryKey: reviewKeys.recovery, queryFn: ({ signal }) => listRecoverableReviews(signal) })
 
   useEffect(() => {
@@ -43,7 +30,7 @@ export function ReviewPage() {
     return () => { unregister(); abort() }
   }, [])
 
-  const sessionExpired = isAuthenticationRequired(due.error)
+  const sessionExpired = isAuthenticationRequired(queueError)
   useEffect(() => {
     if (sessionExpired) void client.invalidateQueries({ queryKey: currentSessionQueryKey })
   }, [client, sessionExpired])
@@ -70,8 +57,6 @@ export function ReviewPage() {
     },
   })
 
-  const checking = due.isFetching || !due.isFetchedAfterMount
-  const queue = due.isSuccess && !checking ? due.data : undefined
   const busy = checking || action.isPending
   const failedReviewId = action.isError ? action.variables.id : undefined
   const canRetryUnconfirmedStart = queue && recovery.isSuccess
@@ -80,7 +65,7 @@ export function ReviewPage() {
     && !recovery.data.some((review) => review.reviewId === failedReviewId)
 
   function checkForReviews() {
-    if (!inFlight.current) void due.refetch({ cancelRefetch: false })
+    if (!inFlight.current) check()
   }
 
   function start(id: string) {
@@ -93,6 +78,7 @@ export function ReviewPage() {
   return (
     <section className="review-page" aria-labelledby="review-title">
       <header className="review-header">
+        <StudioArt symbol="Review" />
         <div><h1 id="review-title">Review</h1><p>See what to revisit and why.</p></div>
         <Button variant="secondary" disabled={busy} onClick={checkForReviews}>
           {checking ? 'Checking…' : 'Check for reviews'}
@@ -101,7 +87,7 @@ export function ReviewPage() {
       {action.isError ? <p role="alert">{reviewActionError(action.error)}</p> : null}
       {failedReviewId && canRetryUnconfirmedStart ? <Button onClick={() => start(failedReviewId)}>Retry starting the same review</Button> : null}
       {recovery.isPending ? <Skeleton label="Checking for reviews that need preparation" /> : null}
-      {recovery.isError ? <ErrorState title="Review preparation status could not be loaded" description="Try again to check for reviews awaiting preparation." action={<Button onClick={() => void recovery.refetch()}>Try again</Button>} /> : null}
+      {recovery.isError ? <ErrorState title="Review preparation status could not be loaded" description={studentMessage(recovery.error, 'Try again to check for reviews awaiting preparation.')} action={<Button onClick={() => void recovery.refetch()}>Try again</Button>} /> : null}
       {!recovery.isError && recovery.data?.length ? (
         <section aria-labelledby="review-recovery-title">
           <h2 id="review-recovery-title">Reviews awaiting preparation</h2>
@@ -121,7 +107,7 @@ export function ReviewPage() {
       <section aria-labelledby="due-reviews-title">
         <h2 id="due-reviews-title">Due reviews</h2>
         {checking ? <Skeleton label="Checking for due reviews" /> : null}
-        {!checking && due.isError ? <ErrorState title="Due reviews could not be checked" description="Try again to reconcile your review queue." action={<Button disabled={busy} onClick={checkForReviews}>Try again</Button>} /> : null}
+        {!checking && queueError ? <ErrorState title="Due reviews could not be checked" description={studentMessage(queueError, 'Try again to reconcile your review queue.')} action={<Button disabled={busy} onClick={checkForReviews}>Try again</Button>} /> : null}
         {queue?.length === 0 ? <EmptyState title="No reviews due" description="Check again when you are ready to review." /> : null}
         {queue?.length ? (
           <ul className="review-list">
@@ -175,7 +161,7 @@ function reviewActionError(error: unknown) {
   if (reviewUnavailable(error)) {
     return 'This review is no longer available.'
   }
-  return 'The review could not be prepared. Check the queue to retry.'
+  return 'The review could not be prepared. ' + studentMessage(error, 'Check the queue to retry.')
 }
 
 function reviewUnavailable(error: unknown) {

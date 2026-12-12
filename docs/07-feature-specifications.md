@@ -1,12 +1,12 @@
 ---
 Document ID: 07
 Title: Feature Specifications
-Version: 1.0.1
+Version: 1.0.2
 Status: Final
 Owner: Project Hippocampus Team
 Authors: Project Hippocampus Team
 Created: 2026-08-23
-Last Updated: 2026-08-24
+Last Updated: 2026-12-12
 Purpose: Translate the approved product requirements and learning journey into explicit student-facing feature behavior and boundaries.
 Scope: Feature definitions, behaviors, rules, inputs, outputs, learning-flow integration, edge cases, and traceability.
 Audience: Product, UX, engineering, AI, QA, research, and medical-education contributors.
@@ -99,6 +99,12 @@ Finishing content or a mission must not automatically imply mastery.
 ## 2.10 Student-Centered Scope
 
 All features in the current product are designed for the medical student.
+
+## 2.11 Home encouragement
+
+Daily Inspiration is a product owner-approved presentation addition to the Home welcome area. It offers a short original message about curiosity, sustainable practice, compassion or related aspects of medical education. Keep the primary study action prominent. Use no attribution, pressure, performance claims, reward or required interaction.
+
+Show one message per local calendar day from a rotation of at least 365 distinct messages. The same date gives the same message regardless of account or study history. No message should repeat before the collection is exhausted. This content never changes learning evidence, mission order, review eligibility or recommendations.
 
 ---
 
@@ -1274,6 +1280,7 @@ These requirements should define measurable product and system qualities without
 
 | Version | Date | Author | Changes |
 |---|---|---|---|
+| 1.0.2 | 2026-12-12 | Phase 10 | Record approved Home encouragement and its boundaries. |
 | 1.0.1 | 2026-08-24 | Project Hippocampus Team | Final consistency patch making provider terminology implementation-neutral. |
 | 1.0.0 | 2026-08-23 | Project Hippocampus Team | Initial finalized Feature Specifications containing sixteen feature groups derived from the thirteen approved product requirements and guided learning journey |
 

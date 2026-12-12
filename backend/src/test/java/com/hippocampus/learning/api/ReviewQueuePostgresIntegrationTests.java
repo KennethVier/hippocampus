@@ -256,6 +256,12 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
             jdbc.sql("ALTER TABLE review_records DROP CONSTRAINT reject_start").update();
 
             UUID missionId = start(mvc, context, scope.user(), reviewId);
+            var frozen = mission(context, scope, missionId).materials().getFirst();
+            mvc.perform(post("/api/topics/" + scope.topicId() + "/study-mission")
+                    .with(authenticatedAs(scope.user())).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                    {"objective":"Review Renal physiology","minutes":30,"materialId":"%s","versionId":"%s"}
+                    """.formatted(frozen.materialId(), frozen.materialVersionId()))).andExpect(status().isConflict());
             UUID retrieval = mission(context, scope, missionId).currentActivityId();
             var answer = post("/api/study-missions/{id}/activities/{activity}/responses", missionId, retrieval)
                     .with(authenticatedAs(scope.user())).with(csrf()).contentType(MediaType.APPLICATION_JSON)
@@ -679,10 +685,15 @@ class ReviewQueuePostgresIntegrationTests extends PostgresIntegrationTestSupport
 
         @Bean
         ActivityEvidencePort reviewEvidence(JdbcClient jdbc) {
-            return request -> new ActivityEvidencePort.Evidence(Set.copyOf(jdbc.sql("""
-                    SELECT id FROM source_references WHERE material_version_id IN (:versions)
-                    """).param("versions", request.materialScopes().stream().map(material -> material.materialVersionId())
-                            .toList()).query(UUID.class).list()));
+            return request -> new ActivityEvidencePort.Evidence(request.materialScopes().stream()
+                    .flatMap(scope -> jdbc.sql("""
+                            SELECT r.id FROM source_references r
+                            JOIN materials m ON m.id=r.material_id AND m.active_version_id=r.material_version_id
+                            WHERE m.user_id=? AND r.material_id=? AND r.material_version_id=?
+                              AND (CAST(? AS uuid) IS NULL OR r.document_node_id=?)
+                            """).params(request.userId(), scope.materialId(), scope.materialVersionId(),
+                                    scope.documentNodeId(), scope.documentNodeId()).query(UUID.class).list().stream())
+                    .collect(java.util.stream.Collectors.toUnmodifiableSet()));
         }
 
         @Bean

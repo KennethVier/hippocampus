@@ -27,7 +27,7 @@ export function MedicalImageViewer(props: ImageProps) {
         {props.caption && <p>{props.caption}</p>}
         {props.source}{props.page !== null && ` · Page ${props.page}`}
       </figcaption>
-      <button type="button" ref={opener} onClick={() => {
+      <button className="ui-button ui-button-secondary" type="button" ref={opener} onClick={() => {
         dialog.current?.showModal()
         setExpanded(true)
       }}>Enlarge figure</button>

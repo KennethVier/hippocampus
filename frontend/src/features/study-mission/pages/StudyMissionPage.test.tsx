@@ -93,15 +93,17 @@ describe('StudyMissionPage', () => {
       currentActivity: {
         ...retrievalMission.currentActivity, type: 'VISUAL',
         sources: [{ sourceReferenceId, materialTitle: 'Atlas', pageNumber: 1, displayLabel: null }],
-        content: { sourceReferenceId, question: 'Which valve is shown?', caption: null,
+        content: { sourceReferenceId, question: 'Which valve is shown?', caption: 'Premature answer clue',
           options: [{ id: 'A', text: 'Tricuspid valve' }, { id: 'B', text: 'Mitral valve' }],
           limitations: ['Schematic view'] },
       },
     })
     renderMission()
     expect(await screen.findByText('Which valve is shown?')).toBeVisible()
-    const image = screen.getByRole('img', { name: /Original source figure/ })
+    const image = await screen.findByRole('img', { name: /Original source figure/ })
     expect(image.getAttribute('src')).toContain('/figures/' + sourceReferenceId)
+    expect(document.body).not.toHaveTextContent('Premature answer clue')
+    expect(screen.queryByText(/Open cited page/)).not.toBeInTheDocument()
     expect(image.getAttribute('alt')).not.toMatch(/tricuspid|mitral/i)
     expect(screen.getByText('Schematic view')).toBeVisible()
     fireEvent.click(screen.getByRole('radio', { name: 'Mitral valve' }))
@@ -134,6 +136,14 @@ describe('StudyMissionPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Study Mission' })).toBeInTheDocument()
     expect(screen.getByText('Explain')).toBeInTheDocument()
     expect(screen.getByText('The volume pumped each minute.')).toBeInTheDocument()
+  })
+
+  it.each(['STOPPED', 'PAUSED'])('does not present a %s mission as completed', async status => {
+    vi.spyOn(api, 'getStudyMission').mockResolvedValue({ ...mission, status, currentActivity: null })
+    renderMission()
+    expect(await screen.findByRole('heading', { name: 'Study Mission' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Mission complete' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Finish' })).toBeNull()
   })
 
   it('renders a legitimate no-current-activity state', async () => {
@@ -177,12 +187,37 @@ describe('StudyMissionPage', () => {
     const submit = vi.spyOn(api, 'submitActivityResponse').mockResolvedValue(submission)
     renderMission()
 
-    fireEvent.click(await screen.findByRole('radio', { name: 'Increased stroke volume' }))
+    const option = await screen.findByRole('radio', { name: 'Increased stroke volume' })
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(option).toHaveAccessibleName('Increased stroke volume')
+    expect(screen.getAllByText('Increased stroke volume')).toHaveLength(1)
+    expect(screen.queryByText(submission.feedback)).toBeNull()
+    fireEvent.click(option)
+    expect(option).toBeChecked()
     fireEvent.click(screen.getByRole('button', { name: 'Submit response' }))
 
     await waitFor(() => expect(submit).toHaveBeenCalledWith(missionId, retrievalMission.currentActivity!.id, { selectedOption: 'option-b' }))
     expect(await screen.findByText(submission.feedback)).toBeInTheDocument()
+    expect(screen.getByText(submission.feedback).closest('[role="status"]')).toHaveFocus()
     expect(screen.getByText('Correct')).toBeInTheDocument()
+    expect(screen.getByText('Increased stroke volume')).toBeVisible()
+  })
+
+  it.each(['CORRECT', 'INCORRECT'] as const)('restores %s feedback on reload without another submission', async outcome => {
+    const submit = vi.spyOn(api, 'submitActivityResponse')
+    vi.spyOn(api, 'getStudyMission').mockResolvedValue({
+      ...retrievalMission, currentActivity: {
+        ...retrievalMission.currentActivity, status: 'COMPLETED',
+        recordedAnswer: { optionId: outcome === 'CORRECT' ? 'option-b' : 'option-a', outcome,
+          feedback: 'Recorded explanation', correctConcepts: [], missingConcepts: [] },
+      },
+    })
+    renderMission()
+    expect(await screen.findByText('Recorded explanation')).toBeVisible()
+    expect(screen.getByText(outcome === 'CORRECT' ? 'Increased stroke volume' : 'Reduced heart rate')).toBeVisible()
+    expect(screen.getByText(outcome === 'CORRECT' ? 'Correct' : 'Incorrect')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Submit response' })).toBeNull()
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it('submits a short-answer retrieval response as responseText', async () => {
@@ -383,5 +418,35 @@ describe('StudyMissionPage', () => {
     expect(screen.getByRole('button', { name: 'Hide sources' })).toHaveAttribute('aria-expanded', 'true')
     expect(pause).not.toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
+  })
+  it('does not offer a second answer after a committed submission loses its acknowledgement', async () => {
+    vi.spyOn(api, 'getStudyMission').mockResolvedValueOnce(retrievalMission).mockResolvedValue({
+      ...retrievalMission, currentActivity: { ...retrievalMission.currentActivity, status: 'COMPLETED' },
+    })
+    const submit = vi.spyOn(api, 'submitActivityResponse').mockRejectedValue(
+      new ApiError({ kind: 'network', status: null, code: 'NETWORK_ERROR', message: 'private' }))
+    renderMission()
+    fireEvent.click(await screen.findByRole('radio', { name: 'Increased stroke volume' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Submit response' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'Submit response' })).toBeNull()
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconciles a lost response before allowing another answer and retains the same draft', async () => {
+    const lost = new ApiError({ kind: 'network', status: null, code: 'NETWORK_ERROR', message: 'private' })
+    vi.spyOn(api, 'getStudyMission').mockResolvedValueOnce(connectionMission).mockRejectedValueOnce(lost)
+      .mockResolvedValue(connectionMission)
+    const submit = vi.spyOn(api, 'submitActivityResponse').mockRejectedValue(lost)
+    renderMission()
+    const response = await screen.findByRole('textbox', { name: 'Response' })
+    fireEvent.change(response, { target: { value: 'Unsaved explanation' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit response' }))
+    const reload = await screen.findByRole('button', { name: 'Reload mission state' })
+    expect(response).toBeDisabled()
+    fireEvent.click(reload)
+    await waitFor(() => expect(response).toBeEnabled())
+    expect(response).toHaveValue('Unsaved explanation')
+    expect(submit).toHaveBeenCalledTimes(1)
   })
 })

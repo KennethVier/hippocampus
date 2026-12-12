@@ -257,8 +257,12 @@ public class StudyMissionApplicationConfiguration {
             GeneratedArtifactRepository artifacts,
             GeneratedActivityContentDecoder contentDecoder,
             StudyMissionSourcePresentationRepository sourcePresentations,
-            ObjectProvider<MissionFigureRepository> figures) {
+            ObjectProvider<MissionFigureRepository> figures,
+            ObjectProvider<StudentAttemptRepository> attempts,
+            ObjectProvider<ActivityResponseContractRepository> contracts,
+            ObjectProvider<com.hippocampus.learning.port.MissionCitationAccess> citations) {
         return new GetStudyMissionUseCase(
-                currentUser, missions, artifacts, contentDecoder, sourcePresentations, figures.getIfAvailable());
+                currentUser, missions, artifacts, contentDecoder, sourcePresentations, figures.getIfAvailable(),
+                attempts.getIfAvailable(), contracts.getIfAvailable(), citations.getIfAvailable());
     }
 }

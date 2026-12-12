@@ -62,23 +62,34 @@ export class ApiError extends Error {
   }
 }
 
+let privateRequests = new AbortController()
+
+export function cancelPrivateRequests() {
+  privateRequests.abort()
+  privateRequests = new AbortController()
+}
+
 async function requestJson<TResponse>(
   path: string,
   options: JsonRequestOptions = {},
 ): Promise<TResponse | undefined> {
+  const signal = options.signal ?? privateRequests.signal
   const hasBody = options.body !== undefined
   const headers = createHeaders(options.headers, hasBody)
   const body = hasBody ? serializeJsonBody(options.body) : undefined
   const method = effectiveMethod(options.method, 'GET')
-  await addCsrfHeaderIfUnsafe(method, headers, options.signal)
+  await addCsrfHeaderIfUnsafe(method, headers, signal)
+  if (isUnsafeMethod(method) && signal.aborted) throw abortedError()
 
-  return executeRequest<TResponse>(path, {
+  const result = await executeRequest<TResponse>(path, {
     method,
     headers,
-    signal: options.signal,
+    signal,
     credentials: 'include',
     body,
   })
+  if (signal.aborted) throw abortedError()
+  return result
 }
 
 async function requestMultipart<TResponse>(

@@ -1,3 +1,4 @@
+import { studentMessage } from '../../../api/studentMessage'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../api/apiClient'
@@ -22,8 +23,10 @@ export function useStudyMission(missionId: string) {
   const queryClient = useQueryClient()
   const mission = useQuery({
     queryKey: studyMissionKeys.detail(missionId),
+    gcTime: 0,
     queryFn: ({ signal }) => getStudyMission(missionId, signal),
     enabled: missionId.length > 0,
+    retry: false, networkMode: 'always',
   })
   const [submission, setSubmission] = useState<ActivitySubmission | null>(null)
   const [confirmedSubmissionId, setConfirmedSubmissionId] = useState<string | null>(null)
@@ -33,6 +36,8 @@ export function useStudyMission(missionId: string) {
   const [conflictStale, setConflictStale] = useState(false)
   const [conflictReloadFailed, setConflictReloadFailed] = useState(false)
   const [isReloadingConflict, setIsReloadingConflict] = useState(false)
+  const [reloadMessage, setReloadMessage] = useState(CONFLICT_RELOAD_ERROR)
+  const interrupted = useRef(false)
   const submittingRef = useRef(false)
   const continuingRef = useRef(false)
   const lifecycleRef = useRef(false)
@@ -70,7 +75,9 @@ export function useStudyMission(missionId: string) {
       conflictStaleRef.current = false
       setConflictStale(false)
       setConflictReloadFailed(false)
-      setNotice(CONFLICT_NOTICE)
+      setNotice(interrupted.current
+        ? 'The action was interrupted. Check the latest mission state before trying again.'
+        : CONFLICT_NOTICE)
     } catch {
       conflictStaleRef.current = true
       setConflictStale(true)
@@ -81,20 +88,23 @@ export function useStudyMission(missionId: string) {
   }
 
   async function handleError(error: unknown) {
+    interrupted.current = !(error instanceof ApiError) || error.kind === 'network'
+      || error.kind === 'invalid-response' || error.kind === 'aborted' || (error.status ?? 0) >= 500 || error.status === 408
+    setReloadMessage(interrupted.current ? studentMessage(error, 'Action interrupted.') + ' Reload the mission before continuing.' : CONFLICT_RELOAD_ERROR)
     if (error instanceof ApiError && error.code === 'ACTIVITY_MATERIALIZATION_FIGURE_UNAVAILABLE') {
-      setInteractionError(error.message)
+      setInteractionError(studentMessage(error, 'The figure is unavailable.'))
       return
     }
-    if (error instanceof ApiError && error.status === 409) {
+    if (interrupted.current || (error instanceof ApiError && error.status === 409)) {
       conflictStaleRef.current = true
       setConflictStale(true)
       setConflictReloadFailed(false)
       await reloadAfterConflict()
       return
     }
-    setInteractionError(error instanceof ApiError && error.status === 400
+    setInteractionError(studentMessage(error, error instanceof ApiError && error.status === 400
       ? 'Check your response and try again.'
-      : 'That action could not be completed. Please try again.')
+      : 'That action could not be completed. Please try again.'))
   }
 
   const prepareMutation = useMutation({
@@ -152,7 +162,10 @@ export function useStudyMission(missionId: string) {
     onSettled: () => { lifecycleRef.current = false },
   })
 
+  const busy = mission.isFetching || mission.isError || prepareMutation.isPending || submitMutation.isPending || continueMutation.isPending
+    || pauseMutation.isPending || resumeMutation.isPending
   return {
+    busy,
     mission,
     submission,
     confirmedSubmissionId,
@@ -161,33 +174,35 @@ export function useStudyMission(missionId: string) {
     interactionError,
     conflictStale,
     conflictReloadFailed,
-    conflictReloadMessage: CONFLICT_RELOAD_ERROR,
+    conflictReloadMessage: reloadMessage,
     isReloadingConflict,
     dismissNotice: () => setNotice(null),
     reloadMissionState: reloadAfterConflict,
     submitResponse(activityId: string, input: ActivityResponseInput) {
-      if (conflictStaleRef.current || submittingRef.current || confirmedSubmissionId === activityId) return
+      if (busy || conflictStaleRef.current || submittingRef.current || confirmedSubmissionId === activityId) return
       submittingRef.current = true
       setInteractionError(null)
       submitMutation.mutate({ activityId, input })
     },
     continueMission(activityId: string) {
-      if (conflictStaleRef.current || continuingRef.current || confirmedContinueId === activityId) return
+      if (busy || conflictStaleRef.current || continuingRef.current || confirmedContinueId === activityId) return
       continuingRef.current = true
       setInteractionError(null)
       continueMutation.mutate(activityId)
     },
     pause: () => {
-      if (conflictStaleRef.current || lifecycleRef.current) return
+      if (busy || conflictStaleRef.current || lifecycleRef.current) return
       lifecycleRef.current = true
       pauseMutation.mutate()
     },
     resume: () => {
-      if (conflictStaleRef.current || lifecycleRef.current) return
+      if (busy || conflictStaleRef.current || lifecycleRef.current) return
       lifecycleRef.current = true
       resumeMutation.mutate()
     },
-    prepare: prepareMutation.mutate,
+    prepare: () => {
+      if (!busy && !conflictStaleRef.current) prepareMutation.mutate()
+    },
     isPreparing: prepareMutation.isPending,
     isSubmitting: submitMutation.isPending,
     isContinuing: continueMutation.isPending,

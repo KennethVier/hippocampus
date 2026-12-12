@@ -1,0 +1,15 @@
+<svg aria-hidden="true" class="popArt" viewBox="0 0 320 300" xmlns="http://www.w3.org/2000/svg">
+<g fill="#fffbea" stroke="#241632" stroke-width="3">
+<g transform="rotate(-20 75 140)">
+<rect x="20" y="50" rx="13" width="110" height="160"/>
+<path d="M31 86h85M31 101h60M31 116h54" stroke-width="6"/>
+</g>
+<g transform="rotate(18 210 140)">
+<rect x="187" y="55" width="119" height="166" rx="14" fill="#ffb6dc"/>
+<path d="M197 137h28l11-26 8 42 12-76 14 91 10-31h17" stroke-width="5" fill="none"/>
+</g>
+</g>
+<path fill="#dbfb74" transform="translate(263 253) scale(2)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<path fill="#fffcec" transform="translate(17 38) scale(1.7)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+<path fill="#21133e" transform="translate(87 269) scale(1)" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+</svg>
