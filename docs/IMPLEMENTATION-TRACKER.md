@@ -2372,13 +2372,13 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Tests pass.
 - **Authority:** Documents 10,15
 - **Evidence / link:** 141 focused unit and offline provider transport contract tests passed on the corrected implementation. Full backend verification, frontend quality, security, authentication E2E, and Phase 1–6 and Phase 8 gates passed on reviewed implementation head `9e3b2cce77335e34754225df7d084c656a767f25` in [CI run #704](https://github.com/KennethVier/hippocampus/actions/runs/47238787535), following an infrastructure-only Maven HTTP 429 retry. Implementation review approved the corrected scope; scoped security review found no unresolved blockers in the authorization, image integrity, limitation propagation, exact-contract routing and fallback boundaries, with full backend and security CI now passing. [PR #246](https://github.com/KennethVier/hippocampus/pull/246).
-- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. Live model/provider qualification remains pending. No live multimodal route is enabled by default; qualification is required before enabling a specific contract. P9-02 records routing/transport validation only, not a live provider evaluation pass. PR #246 merged at `4cf21b49c5fb4fa01c72caf6d955c4fdea489eb9`. Post-merge [main CI run #707](https://github.com/KennethVier/hippocampus/actions/runs/47517194908) completed successfully.
+- **Notes / blockers:** Deployment candidates require matching `supported-multimodal-contracts` and `evaluation-approved-multimodal-contracts` entries. Each entry identifies the task, grounding mode, output contract, system prompt, task prompt, and image format. Both lists default to empty. P9-02 verified transport. P9-03 subsequently qualified the scoped V2 contract. Production routing remains disabled. PR #246 merged at `4cf21b49c5fb4fa01c72caf6d955c4fdea489eb9`. Post-merge [main CI run #707](https://github.com/KennethVier/hippocampus/actions/runs/47517194908) completed successfully.
 
 ## P9-03 — Implement visual activity task contract
 
 - **Workstream:** AI
 - **Priority:** Must
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Generate/assess image-based learning activity.
 - **Build:** Create typed visual-identification/interpretation request/result with source visual reference and expected concept.
 - **How it works:** Original image remains authoritative asset.
@@ -2387,8 +2387,9 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Activity refers to actual source visual without fabricated labels.
 - **Definition of Done:** Eval pass.
 - **Authority:** Documents 07,12
-- **Evidence / link:** VisualIdentificationInput/Result and VISUAL_IDENTIFICATION_V1 use the qualified P9-02 source-image route. The 19 offline contract tests accept two valid outputs and reject 17 invalid variants, including explicit answer cues in stems, limitations and options. Historical question contracts retain their snapshots.
-- **Notes / blockers:** The [opt-in anatomy-v1 protocol](testing/p9-03-visual-qualification.md) records five V1 calls, four automated passes and an independent semantic FAIL. Gemini gemini-3.6-flash V2 passed 5/5 contracts and model checks, 2/2 cardiac identifications and 3/3 rejections under independent review. The approved budget correction passed 49/49 focused tests.
+- **Evidence / link:** The [anatomy-v1 protocol](testing/p9-03-visual-qualification.md) records V1 automated checks (4/5) and independent semantic FAIL. V2 passed 5/5 automated contracts and 5/5 exact model checks. Independent review passed 2/2 tricuspid and mitral identifications and 3/3 abstentions (wrong target, tooth, degraded image). The approved runtime budget correction passed 49/49 focused offline tests.
+- **Qualified scope:** Gemini `gemini-3.6-flash`, `QUESTION_GENERATION` task and output, `STRICT_SOURCE`, `HIPPOCAMPUS_MULTIMODAL_SYSTEM_V1` and `VISUAL_IDENTIFICATION_V2`, original PNGs from the synthetic cardiac evaluation only. Five sequential requests, one attempt each, no repair or fallback. The 9,728-unit budget reserves 3,072 output tokens and 6,656 input units. Insufficient runtime capacity fails closed.
+- **Raw reports (SHA-256):** [V1](../backend/src/test/resources/phase9/anatomy-v1/qualification-v1.jsonl) `f65c85588aebcaee5635cc47b65af55c68eeebf5f6386da89457effa22515e50` and [V2](../backend/src/test/resources/phase9/anatomy-v1/qualification-v2.jsonl) `c34d49a3f2a1131bca4225a10ee4549028919fb52f4232ab35df93e6e9100f3a`.
 
 ## P9-04 — Build medical image viewer
 
@@ -2445,7 +2446,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Ingestion
 - **Priority:** 21
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Prevent invalid visual activities.
 - **Build:** Expose material_version capability metadata for visuals and failed extraction; engine respects it.
 - **How it works:** P3 states + P6 source policy
@@ -2455,7 +2456,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Definition of Done:** Must
 - **Authority:** Documents 
 - **Evidence / link:** JdbcStudyMissionSourceCatalog resolves supported, limited, unassessed and unavailable figures inside the selected source scope. The Learning Engine provides a limitation or a concept explanation when visual assessment is unavailable. PostgreSQL coverage verifies that a revoked figure leaves the owned mission readable through reload and lifecycle transitions, and repeated Continue requests create no additional text alternatives or visual evidence.
-- **Notes / blockers:** New extraction produces UNASSESSED figures. [Accepted ADR-0018](adr/ADR-0018-private-mvp-figure-interpretation-approval.md) records the operator process. External implementation review approved the foundation, scoped security review passed and 59 offline tests passed. Deployment requires separate authorization and grant checks.
+- **Notes / blockers:** New extraction produces UNASSESSED figures. [Accepted ADR-0018](adr/ADR-0018-private-mvp-figure-interpretation-approval.md) binds operator approval to the owner, active material version, figure, anatomical target, original SHA-256 and reviewed source-context fingerprint. Restricted PostgreSQL logins verified runtime and operator privilege separation and authenticated approval and revocation audit identities. Revocation during generation prevents materialization. Reapproval cannot revive a revoked activity. Phase 4 Golden retrieval preserved frozen scope and excluded the SUPPORTED radial nerve figure until the operator approved that target. Deployment requires separate authorization and grant checks.
 
 ## P9-08 — Create anatomy visual golden fixture set
 
@@ -2495,7 +2496,7 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 
 - **Workstream:** Gate
 - **Priority:** 26
-- **Status:** Ready for Review
+- **Status:** Done
 - **Goal:** Prove anatomy-style visual learning end-to-end.
 - **Build:** Upload mixed PDF → extract image → retrieve visual → Study Mission identification → feedback/evidence.
 - **How it works:** All P9
@@ -2504,18 +2505,26 @@ retries. Use existing Learning Engine sequencing and persistence transactions.
 - **Expected result:** Gate evidence recorded.
 - **Definition of Done:** Must
 - **Authority:** Documents 
-- **Evidence / link:** The mandatory fresh-upload scenario passed with PostgreSQL, Flyway and Chromium. The owner uploaded the mixed anatomy PDF, the workers completed EMBED, INDEX and ACTIVATE, and the browser retrieved the scoped original, answered incorrectly and correctly, and verified durable visual evidence and account isolation. The local Phase 9 gate passed all 26 tests with zero failures, errors or skips (19 contract, 5 PostgreSQL, 1 browser, 1 fresh upload).
-- **Notes / blockers:** V30 binds each indexed version to its generation and processing run. INDEX checks the actual embeddings, lexical content and source provenance. ACTIVATE rechecks eligibility and publishes the generation, timestamps, readiness and active version in the fenced job completion transaction. The integration tests cover recovery, competing activations, invalid replacement data, deletion and foreign ownership. ADR-0018 is accepted. The offline V2 run passed 58/58 including PostgreSQL, browser and fresh upload. The separate five-case live evaluation passed independent semantic review. External implementation review approved the changes and scoped security review passed. Combined PR CI and final gate review remain pending.
+- **Evidence / link:** The mandatory fresh-upload scenario passed with PostgreSQL, Flyway and Chromium. The owner uploaded the mixed anatomy PDF, the workers completed EMBED, INDEX and ACTIVATE, and the browser retrieved the scoped original, answered incorrectly and correctly, and verified durable visual evidence and account isolation. The earlier local Phase 9 gate passed all 26 tests with zero failures, errors or skips (19 contract, 5 PostgreSQL, 1 browser, 1 fresh upload).
+- **Notes / blockers:** V30 binds each indexed version to its generation and processing run. INDEX checks the actual embeddings, lexical content and source provenance. ACTIVATE rechecks eligibility and publishes the generation, timestamps, readiness and active version in the fenced job completion transaction. The integration tests cover recovery, competing activations, invalid replacement data, deletion and foreign ownership. ADR-0018 is accepted. The offline V2 run passed 58/58 including PostgreSQL, browser and fresh upload. The separate five-case live evaluation passed independent semantic review. External implementation review approved the changes and scoped security review passed. Final CI and review evidence follows below.
 
 **Independent review outcomes.** External implementation review APPROVED. Independent scoped security review SECURITY PASS. The reviewers confirmed resolution of all three findings covering exact visual target binding, unavailable figure recovery, and explicit answer disclosure.
 
-Local validation of the corrections passed 919 focused backend regression tests, including the Phase 8 PostgreSQL and Chromium scenarios, with zero failures, errors or skips. All 61 affected Study Mission frontend tests, lint, typecheck and the diff whitespace checks passed. Full backend verification remains deferred to GitHub CI.
+Local validation of the corrections passed 919 focused backend regression tests, including the Phase 8 PostgreSQL and Chromium scenarios, with zero failures, errors or skips. All 61 affected Study Mission frontend tests, lint, typecheck and the diff whitespace checks passed. GitHub CI subsequently completed full backend verification.
 
 Earlier Phase 9 validation passed 874 focused backend tests, a separate 10-test completion and capability run, all 266 frontend tests, lint, typecheck and build. The activation correction passed 202 focused ingestion, readiness, activation, embedding, retrieval, Flyway and architecture tests with zero failures, errors or skips. The 18-test Phase 9 gate also passed with zero failures, errors or skips. Uploads whose EMBED job had already completed without scheduling INDEX are outside this fresh-upload correction and receive no automatic backfill.
 
 ### Phase 9 PR #247 completion evidence
 
-P9-04, P9-05, P9-06, P9-08 and P9-09 shipped with the reviewed viewer, mission, evidence, fixtures and ownership checks described above. External implementation review approved the changes and scoped security review passed. [PR #247](https://github.com/KennethVier/hippocampus/pull/247) merged at `85fce8efbb7863018417a56be7721ac7d628a809`. All 12 jobs passed on [pre-merge #710](https://github.com/KennethVier/hippocampus/actions/runs/47948946750) and [post-merge #711](https://github.com/KennethVier/hippocampus/actions/runs/47952569805). The first post-merge attempt encountered a Maven Central HTTP 429 before the Phase 4 tests started. The failed jobs passed on retry at the same SHA. P9-03 and P9-07 are ready for review. The full Phase 9 gate remains open.
+P9-04, P9-05, P9-06, P9-08 and P9-09 shipped with the reviewed viewer, mission, evidence, fixtures and ownership checks described above. External implementation review approved the changes and scoped security review passed. [PR #247](https://github.com/KennethVier/hippocampus/pull/247) merged at `85fce8efbb7863018417a56be7721ac7d628a809`. All 12 jobs passed on [pre-merge #710](https://github.com/KennethVier/hippocampus/actions/runs/47948946750) and [post-merge #711](https://github.com/KennethVier/hippocampus/actions/runs/47952569805). The first post-merge attempt encountered a Maven Central HTTP 429 before the Phase 4 tests started. The failed jobs passed on retry at the same SHA.
+
+### Phase 9 PR #248 completion evidence
+
+Phase 9 engineering completed on 2026-12-12 with all ten tasks Done. [PR #248](https://github.com/KennethVier/hippocampus/pull/248) was reviewed at `e8c03896df3f9445393a44252a742fd1b2b072a5` and merged into main at `215cace5a2eb7a29388afb89f8c3befe0ab1fa78`. Implementation review APPROVED. Independent scoped security review SECURITY PASS. Zero unresolved blockers. Independent V2 qualification PASS within the P9-03 scope.
+
+[Pre-merge CI](https://github.com/KennethVier/hippocampus/actions/runs/48916500248) and [post-merge CI](https://github.com/KennethVier/hippocampus/actions/runs/48934703792) each passed 12/12 jobs. The first post-merge attempt hit Maven Central HTTP 429 before Phase 6 tests started, blocking the dependent gates. The retry passed at the same merge SHA. Full backend verification, frontend quality, security, authentication E2E, Phase 4 Golden retrieval and the Phase 8 regression gate passed. The Phase 9 acceptance gate passed visual contract tests, PostgreSQL integration, Chromium and fresh upload. The mixed PDF flowed through ingestion, image extraction, embedding, indexing and activation. Scoped retrieval preserved provenance through approved figure identification, feedback and durable learning evidence.
+
+Production routing remains disabled. Deployment requires separate authorization, [ADR-0018](adr/ADR-0018-private-mvp-figure-interpretation-approval.md#deployment-grants) grants, private original access, explicit per-target approval and verification of both contract lists and runtime capacity.
 
 # Phase 10 — Complete Student Learning Experience
 
