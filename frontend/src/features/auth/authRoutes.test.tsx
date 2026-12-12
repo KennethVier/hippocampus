@@ -1,5 +1,5 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -234,3 +234,76 @@ function problemResponse(status: number, code: string, message: string) {
 function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
+
+it('cancels retained session recovery on logout and discards late private feedback', async () => {
+  const client = createAppQueryClient()
+  const key = ['study-mission', userAId] as const
+  client.setQueryData(currentSessionQueryKey, { userId: userAId })
+  client.setQueryData(key, { recordedAnswer: 'Private A' })
+  let release!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { release = resolve })
+  let recovery: AbortSignal | null | undefined
+  let signedOut = false
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, init) => {
+    if (String(url).endsWith('/csrf')) return jsonResponse({ token: 'csrf' })
+    if (init?.method === 'POST') {
+      signedOut = true
+      return new Response(null, { status: 204 })
+    }
+    if (signedOut) return authenticationRequired()
+    recovery = init?.signal
+    return pending
+  }))
+  let finish!: (value: string) => void
+  const late = client.fetchQuery({ queryKey: key, staleTime: 0,
+    queryFn: () => new Promise<string>(resolve => { finish = resolve }),
+  }).catch(() => undefined)
+  renderRoute('/settings', client)
+  await waitFor(() => expect(recovery).toBeDefined())
+  expect(client.getQueryData(key)).toEqual({ recordedAnswer: 'Private A' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+  await screen.findByRole('heading', { name: 'Welcome back' })
+  expect(recovery?.aborted).toBe(true)
+  release(jsonResponse({ userId: userAId }))
+  finish('Late A')
+  await late
+  expect(client.getQueryData(key)).toBeUndefined()
+  expect(client.getQueryData(currentSessionQueryKey)).not.toEqual({ userId: userAId })
+})
+
+it('rejects late recorded feedback when revalidation changes the account on the same mission route', async () => {
+  const client = createAppQueryClient()
+  let account = userAId
+  let release!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { release = resolve })
+  let firstSignal: AbortSignal | null | undefined
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (input, init) => {
+    if (String(input).endsWith('/api/auth/me')) return jsonResponse({ userId: account })
+    if (account === userBId) return problemResponse(404, 'STUDY_MISSION_NOT_FOUND', 'Unavailable')
+    firstSignal = init?.signal
+    return pending
+  }))
+  renderRoute('/missions/' + userAId, client)
+  await waitFor(() => expect(firstSignal).toBeDefined())
+  account = userBId
+  await act(async () => { await client.invalidateQueries({ queryKey: currentSessionQueryKey }) })
+  await screen.findByText('Study mission unavailable')
+  expect(firstSignal?.aborted).toBe(true)
+  await act(async () => {
+    release(jsonResponse({
+      id: userAId, status: 'ACTIVE', stage: 'RETRIEVE', availableTimeMinutes: 20,
+      startedAt: null, stoppedAt: null, completedAt: null, updatedAt: '2026-12-01T00:00:00Z',
+      currentActivity: {
+        id: userBId, type: 'RETRIEVAL', status: 'COMPLETED', difficulty: null, classification: null, sources: [],
+        content: { subtype: 'MCQ', concept: 'Flow', question: 'Which valve?', difficulty: 'STANDARD',
+          options: [{ id: 'A', text: 'Aortic' }, { id: 'B', text: 'Mitral' }], limitations: [] },
+        recordedAnswer: { optionId: 'A', outcome: 'CORRECT', feedback: 'Private A feedback',
+          correctConcepts: [], missingConcepts: [] },
+      },
+    }))
+    await pending
+  })
+  expect(client.getQueryData(currentSessionQueryKey)).toEqual({ userId: userBId })
+  expect(client.getQueryData(['study-mission', userAId])).toBeUndefined()
+  expect(screen.queryByText(/Private A feedback/)).toBeNull()
+})

@@ -35,6 +35,21 @@ test('shared browser isolates two authoritative server sessions', async ({ page 
   const userAMe = await currentUser(page)
   expect(userAMe.userId).toBe(userA.userId)
 
+  // Keep authentication and logout real. Delay only the private review command.
+  let release!: () => void
+  const hold = new Promise<void>(resolve => { release = resolve })
+  const refresh = '**/api/reviews/refresh'
+  await page.route(refresh, async route => {
+    await hold
+    await route.fulfill({ json: [{
+      id: userA.userId, topicId: userA.userId, topicName: 'Private A review',
+      subtopicId: null, subtopicName: null, conceptKey: null, reason: 'RECENT_INCORRECT',
+      priority: 'HIGH', eligibleAt: '2026-12-01T00:00:00Z', startUnavailableReason: null,
+    }] })
+  })
+  const started = page.waitForRequest(request => request.url().endsWith('/api/reviews/refresh') && request.method() === 'POST')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByText('Review').click()
+  await started
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
 
@@ -51,6 +66,20 @@ test('shared browser isolates two authoritative server sessions', async ({ page 
   expect(userBMe.userId).not.toBe(userAMe.userId)
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0)
 
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Subject', exact: true })).toBeVisible()
+  let lateReads = 0
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/reviews') lateReads++
+  })
+  release()
+  await page.unrouteAll({ behavior: 'wait' })
+  await expect(page.getByText('Private A review')).toHaveCount(0)
+  expect(lateReads).toBe(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Subject', exact: true })).toBeVisible()
+  expect((await currentUser(page)).userId).toBe(userB.userId)
+  await expect(page.getByText('Private A review')).toHaveCount(0)
   await invalidateSession(page)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
